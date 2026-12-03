@@ -207,7 +207,7 @@ html[data-theme="dark"] .pill.felt { color: #7fd8b5; }
 .hero .btn { border-color: #e7d5a1; background: var(--card); color: var(--ink); }
 .hero .btn.primary { background: var(--felt); color: #fff; border-color: var(--felt); box-shadow: 0 2px 0 var(--felt-2); }
 .hero .btn.primary:hover { background: var(--felt-2); }
-.hero-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 16px; font-size: .8rem; color: #7a7167; }
+.hero-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 16px; font-size: .8rem; color: #6b6259; }
 .hero-meta b { color: var(--ink); }
 html[data-theme="dark"] .hero {
   background: linear-gradient(155deg, var(--felt) 0%, #0a4a38 62%, #082f25 100%);
@@ -270,7 +270,7 @@ html[data-theme="dark"] .hero-meta b { color: #fff; }
 .flow .lane rect.lane-bg { fill: var(--paper-2); }
 .flow text { font-family: var(--sans); }
 .flow .lane-label { font-size: 13px; font-weight: 800; fill: var(--ink); }
-.flow .lane-sub { font-size: 9.5px; fill: var(--muted); }
+.flow .lane-sub { font-size: 9.5px; fill: var(--ink-2); }
 .flow .chip { fill: var(--card); stroke: var(--line-2); }
 .flow .chip-t { font-size: 11px; font-weight: 700; fill: var(--ink); }
 .flow .bet-chip { fill: var(--gold-soft); stroke: var(--gold); }
@@ -289,10 +289,11 @@ html[data-theme="dark"] .hero-meta b { color: #fff; }
 .rmatrix { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; margin: 6px 0 4px; }
 .rmatrix span {
   aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px;
-  background: var(--fold); color: var(--muted);
+  background: var(--fold); color: #6b6259;
   font-size: clamp(6.5px, 1.55vw, 11px); font-weight: 700; letter-spacing: -.02em; line-height: 1;
   transition: background .15s ease, color .15s ease;
 }
+html[data-theme="dark"] .rmatrix span { color: var(--muted); }
 .rmatrix span.in-open { background: var(--open); color: #fff; }
 .rmatrix span.in-call { background: var(--call); color: #fff; }
 .rmatrix span.in-3bet { background: var(--bet3); color: #fff; }
