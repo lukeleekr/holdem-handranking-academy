@@ -48,4 +48,13 @@ python3 -m http.server 8000
 
 ## 배포
 
-`main` 브랜치에 푸시하면 GitHub Pages(`/ (root)`)에 그대로 반영됩니다. `sw.js`의 `VERSION`을 올리면 다음 방문에서 캐시가 갱신됩니다.
+`main` 브랜치에 푸시하면 GitHub Pages(`/ (root)`)에 그대로 반영됩니다.
+
+정적 자산을 고쳤을 때는 세 곳의 버전을 함께 올립니다. 서비스 워커가 오래된 파일을 계속 돌려주는 것을 막기 위해서입니다.
+
+1. `index.html`의 `assets/app.css?v=…`, `assets/app.js?v=…`
+2. `sw.js`의 `QUERY` (위 값과 동일하게)와 `ASSETS`의 `book-data.json?v=…`
+3. `assets/app.js`의 `fetch('./data/book-data.json?v=…')`
+4. `sw.js`의 `VERSION` (캐시 이름)
+
+본문만 고쳤다면 `data/book-data.json?v=` 값과 `VERSION`만 올려도 됩니다.
