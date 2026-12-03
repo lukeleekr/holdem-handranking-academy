@@ -1,12 +1,15 @@
-/* 홀덤, 한 수씩 — service worker (오프라인 캐시) */
-const VERSION = 'holdem-bible-v3-2026-12-03';
+/* 홀덤, 한 수씩 — service worker (오프라인 캐시)
+   자산 URL에 버전 쿼리가 붙어 있으므로, 배포할 때 index.html의 ?v= 값과
+   아래 VERSION·ASSETS를 함께 올립니다. */
+const VERSION = 'holdem-bible-v4-2026-12-03';
 const CACHE = VERSION;
+const QUERY = '20261203c';
 const ASSETS = [
   './',
   './index.html',
   './academy.html',
-  './assets/app.css',
-  './assets/app.js',
+  `./assets/app.css?v=${QUERY}`,
+  `./assets/app.js?v=${QUERY}`,
   './data/book-data.json',
   './manifest.webmanifest',
   './icon.svg',
@@ -18,8 +21,10 @@ const ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // 큰 파일이 하나 실패해도 나머지는 캐시합니다.
-    await Promise.all(ASSETS.map(url => cache.add(url).catch(() => {})));
+    // HTTP 캐시를 건너뛰고 원본에서 받아, 배포 직후에도 최신 파일을 담습니다.
+    await Promise.all(ASSETS.map(url =>
+      cache.add(new Request(url, { cache: 'reload' })).catch(() => {})
+    ));
     self.skipWaiting();
   })());
 });
@@ -41,19 +46,22 @@ self.addEventListener('fetch', event => {
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const fresh = await fetch(req);
+        const fresh = await fetch(req, { cache: 'no-store' });
         const cache = await caches.open(CACHE);
-        cache.put(req, fresh.clone());
+        cache.put(new URL(req.url).pathname.replace(/\/$/, '/index.html'), fresh.clone());
         return fresh;
       } catch (err) {
-        return (await caches.match(req)) || (await caches.match('./index.html')) || Response.error();
+        return (await caches.match(req)) ||
+          (await caches.match(new URL(req.url).pathname)) ||
+          (await caches.match('./index.html')) ||
+          Response.error();
       }
     })());
     return;
   }
 
   event.respondWith((async () => {
-    const cached = await caches.match(req, { ignoreSearch: true });
+    const cached = await caches.match(req, { ignoreVary: true });
     if (cached) {
       // 백그라운드에서 조용히 갱신
       fetch(req).then(res => {
