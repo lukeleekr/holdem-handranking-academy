@@ -172,6 +172,9 @@
   const views = ['home', 'guide', 'read', 'cheat'];
   let currentView = 'home';
 
+  // 한 번이라도 읽은 기록이 있으면, 해시 없이 앱을 다시 켰을 때 마지막 위치로 이어 엽니다.
+  const hasProgress = () => state.last !== null || state.pos.read > 0 || state.pos.drill > 0;
+
   function showView(name) {
     currentView = name;
     views.forEach(v => { const el = $('#view-' + v); if (el) el.hidden = v !== name; });
@@ -189,6 +192,12 @@
   function route() {
     const hash = location.hash.replace(/^#\/?/, '');
     const [view, arg] = hash.split('/');
+    if (view === '' && hasProgress()) {
+      // '#', '#/' 또는 해시 없음 = 앱을 새로 연 상태. 마지막 읽던 모드·위치부터.
+      showView('read');
+      renderPage();
+      return;
+    }
     if (view === 'guide') {
       showView('guide');
       if (arg) {
@@ -230,7 +239,7 @@
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261203j');
+    const res = await fetch('./data/book-data.json?v=20261203k');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
@@ -244,6 +253,10 @@
         const n = Number(m[1]);
         if (Number.isInteger(n) && n >= 0 && n < list().length) state.pos[state.mode] = n;
       }
+      showView('read');
+      renderPage();
+    } else if (currentView === 'read') {
+      // 해시 없이 이어 읽기로 들어온 경우: 데이터가 준비됐으니 마지막 위치를 그립니다.
       showView('read');
       renderPage();
     }
