@@ -21,7 +21,7 @@
   --fold: #e7e1d2;
   --shadow: 0 1px 2px rgba(35, 28, 10, .06), 0 10px 30px rgba(35, 28, 10, .07);
   --serif: "Iowan Old Style", "AppleMyungjo", "Batang", "Noto Serif KR", Georgia, serif;
-  --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Source Han Sans KR", "NanumGothic", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
   --tabh: 62px;
   --radius: 18px;
 }
@@ -227,7 +227,7 @@ html[data-theme="dark"] .pill.felt { color: #7fd8b5; }
 .flow-buttons button[aria-pressed="true"] { background: var(--felt); border-color: var(--felt); color: #fff; }
 .flow svg { width: 100%; height: auto; display: block; }
 .flow .lane { transition: opacity .18s ease; }
-.flow .lane.dim { opacity: .28; }
+.flow .lane.dim { opacity: .58; }
 .flow .lane rect.lane-bg { fill: var(--paper-2); }
 .flow text { font-family: var(--sans); }
 .flow .lane-label { font-size: 13px; font-weight: 800; fill: var(--ink); }

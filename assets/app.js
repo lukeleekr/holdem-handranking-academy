@@ -259,7 +259,7 @@
       $('#homeResume').textContent = '이어 읽기 ›';
       $('#homeRead').textContent = '이어 읽기';
     } else {
-      $('#homeProgressText').textContent = `본편 ${total}개 위치 가운데 ${done}개`;
+      $('#homeProgressText').textContent = `아직 읽기 기록이 없어요. 본편 ${total}개 위치 · 연습 ${book.exerciseCount}문항.`;
     }
   }
 
