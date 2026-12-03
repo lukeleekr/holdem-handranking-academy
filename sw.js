@@ -1,5 +1,5 @@
 /* 홀덤, 한 수씩 — service worker (오프라인 캐시) */
-const VERSION = 'holdem-bible-v1-2026-12-03';
+const VERSION = 'holdem-bible-v2-2026-12-03';
 const CACHE = VERSION;
 const ASSETS = [
   './',
