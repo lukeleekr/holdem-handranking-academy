@@ -5,15 +5,21 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const STORE = 'holdem-bible-v1';
+  const THEME_KEY = 'holdem-theme-v2';
   const HEART = /([♥♦])/u;
 
   /* ────────────────────────────── 저장 ────────────────────────────── */
+  // 테마는 별도 키로 관리합니다. 기존 방문자의 저장값(어두운 테마 포함)과
+  // 무관하게 처음에는 파스텔 옐로우 라이트로 열립니다.
+  let savedTheme = 'light';
+  try { savedTheme = localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { savedTheme = 'light'; }
   const defaults = {
-    theme: null, mode: 'read', pos: { read: 0, drill: 0 }, max: { read: 0, drill: 0 },
+    theme: savedTheme, mode: 'read', pos: { read: 0, drill: 0 }, max: { read: 0, drill: 0 },
     bookmarks: [], tilt: {}, last: null
   };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { saved = {}; }
+  if (saved && typeof saved === 'object') delete saved.theme;
   const state = Object.assign({}, defaults, saved, {
     pos: Object.assign({}, defaults.pos, saved.pos),
     max: Object.assign({}, defaults.max, saved.max),
@@ -26,14 +32,14 @@
         theme: state.theme, mode: state.mode, pos: state.pos, max: state.max,
         bookmarks: state.bookmarks, tilt: state.tilt, last: state.last
       }));
+      localStorage.setItem(THEME_KEY, state.theme === 'dark' ? 'dark' : 'light');
     } catch { /* 저장이 막혀도 읽기는 계속됩니다 */ }
   };
 
   /* ────────────────────────────── 테마 ────────────────────────────── */
-  const media = matchMedia('(prefers-color-scheme: dark)');
   function applyTheme(theme) {
-    const t = theme || (media.matches ? 'dark' : 'light');
-    state.theme = theme || null;
+    const t = theme === 'dark' ? 'dark' : 'light';
+    state.theme = t;
     document.documentElement.dataset.theme = t;
     const btn = $('#themeBtn');
     const dark = t === 'dark';
@@ -41,10 +47,9 @@
     btn.setAttribute('aria-pressed', String(dark));
     btn.setAttribute('aria-label', dark ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기');
     let meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0c1512' : '#f6f2e8');
+    if (meta) meta.setAttribute('content', dark ? '#0c1512' : '#FEF9E7');
   }
   applyTheme(state.theme);
-  media.addEventListener?.('change', () => { if (!state.theme) applyTheme(null); });
   $('#themeBtn').addEventListener('click', () => {
     const now = document.documentElement.dataset.theme;
     applyTheme(now === 'dark' ? 'light' : 'dark');
@@ -225,7 +230,7 @@
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261203h');
+    const res = await fetch('./data/book-data.json?v=20261203i');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
@@ -665,7 +670,7 @@
       // 미니 카드
       for (let c = 0; c < 5; c++) {
         const filled = c < s.cards;
-        html += `<rect x="${16 + c * 13}" y="${y + 52}" width="10" height="15" rx="2" fill="${filled ? '#fdf9ee' : 'none'}" stroke="${filled ? '#b9ad90' : 'rgba(120,110,90,.35)'}" stroke-width="1"/>`;
+        html += `<rect x="${16 + c * 13}" y="${y + 52}" width="10" height="15" rx="2" fill="${filled ? '#FFFFFF' : 'none'}" stroke="${filled ? '#C9B98E' : 'rgba(122,113,103,.45)'}" stroke-width="1"/>`;
       }
       s.actors.forEach((a, k) => {
         const x = 118 + k * (chipW + 12);
@@ -679,7 +684,7 @@
       });
       html += '</g>';
     });
-    lanes.innerHTML = `<defs><marker id="arrowHead" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0 L6 3.5 L0 7 z" fill="rgba(140,128,104,.8)"/></marker></defs>` + html;
+    lanes.innerHTML = `<defs><marker id="arrowHead" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0 L6 3.5 L0 7 z" fill="rgba(122,113,103,.85)"/></marker></defs>` + html;
     // 카드 흐름 요약
     cardsG.innerHTML = '';
     const cur = STREETS.find(s => s.id === street);

@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#f6f2e8",
-  "theme_color": "#0d6b4e",
+  "background_color": "#FFFDF4",
+  "theme_color": "#FEF9E7",
   "categories": ["education", "games", "sports"],
   "icons": [
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
