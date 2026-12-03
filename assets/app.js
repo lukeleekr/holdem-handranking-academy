@@ -140,7 +140,7 @@
       let m;
       if ((m = token.match(/^([AKQJT98765432])\1\+$/))) {
         const i = RANKS.indexOf(m[1]);
-        RANKS.slice(i).split('').forEach(r => out.add(r + r));
+        RANKS.slice(0, i + 1).split('').forEach(r => out.add(r + r));
       } else if ((m = token.match(/^([AKQJT98765432])([AKQJT98765432])([so])\+$/))) {
         const hi = m[1], s = m[3];
         const a = RANKS.indexOf(hi), b = RANKS.indexOf(m[2]);
@@ -815,12 +815,12 @@
     $('#potOddsTable').innerHTML = p + '</tbody>';
 
     const posRows = [
-      ['UTG', '1번 (첫 행동)', '마지막에서 두 번째', '2.5BB', '약 14~16%'],
-      ['HJ', '2번', '마지막에서 세 번째', '2.5BB', '약 17~20%'],
-      ['CO', '3번', '마지막에서 네 번째', '2.5BB', '약 24~28%'],
-      ['BTN', '4번', '마지막 (최고)', '2.2~2.5BB', '약 38~45%'],
+      ['UTG', '1번 (첫 행동)', '3번째 (마지막에서 네 번째)', '2.5BB', '약 14~16%'],
+      ['HJ', '2번', '4번째 (마지막에서 세 번째)', '2.5BB', '약 17~20%'],
+      ['CO', '3번', '5번째 (마지막에서 두 번째)', '2.5BB', '약 24~28%'],
+      ['BTN', '4번', '6번째 (마지막)', '2.2~2.5BB', '약 38~45%'],
       ['SB', '5번', '1번 (첫 행동)', '3BB+', '약 35~40%'],
-      ['BB', '6번 (마지막)', '2번', '오픈 없음 · 디펜드', '약 40~50% 디펜드']
+      ['BB', '6번 (마지막)', '2번', '오픈 없음 · 디펜드', '약 35~40% 디펜드']
     ];
     $('#posTable').innerHTML = '<thead><tr><th>자리</th><th>프리플롭</th><th>포스트플롭</th><th>오픈 크기</th><th>대략 범위</th></tr></thead><tbody>' +
       posRows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') + '</tbody>';

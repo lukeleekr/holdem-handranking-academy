@@ -62,7 +62,7 @@ function spatialStudy(){
   function expandR(spec){
     const out=new Set();if(!spec)return out;
     for(const tk of spec.split(/\s+/)){if(!tk)continue;let m;
-      if((m=tk.match(/^([AKQJT98765432])\1\+$/))){const i=R.indexOf(m[1]);R.slice(i).forEach(r=>out.add(r+r))}
+      if((m=tk.match(/^([AKQJT98765432])\1\+$/))){const i=R.indexOf(m[1]);R.slice(0,i+1).forEach(r=>out.add(r+r))}
       else if((m=tk.match(/^([AKQJT98765432])([AKQJT98765432])([so])\+$/))){const hi=m[1],sf=m[3],a=R.indexOf(hi),b=R.indexOf(m[2]);for(let k=b;k>a;k--)out.add(normH(hi+R[k]+sf))}
       else if((m=tk.match(/^([AKQJT98765432])\1-([AKQJT98765432])\1$/))){const a=R.indexOf(m[1]),b=R.indexOf(m[2]);for(let k=Math.min(a,b);k<=Math.max(a,b);k++)out.add(R[k]+R[k])}
       else if((m=tk.match(/^([AKQJT98765432])([AKQJT98765432])([so])-([AKQJT98765432])([AKQJT98765432])([so])$/))){const hi=m[1],sf=m[3],a=R.indexOf(m[2]),b=R.indexOf(m[5]);for(let k=Math.min(a,b);k<=Math.max(a,b);k++){if(k===R.indexOf(hi))continue;out.add(normH(hi+R[k]+sf))}}
