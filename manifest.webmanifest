@@ -1,1 +1,26 @@
-{"name":"Hand Ranking Academy","short_name":"Hand Academy","start_url":"./","scope":"./","display":"standalone","background_color":"#101c19","theme_color":"#101c19","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{
+  "name": "홀덤, 한 수씩 — 입문자 바이블",
+  "short_name": "홀덤 한 수씩",
+  "description": "텍사스 홀덤 입문부터 조합·확률·기대값까지. 포지션·레인지·베팅 사이징·확률 표를 한 화면에서 익히는 인터랙티브 바이블.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./index.html",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f6f2e8",
+  "theme_color": "#0d6b4e",
+  "categories": ["education", "games", "sports"],
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "1장 치트시트", "short_name": "치트시트", "url": "./index.html#/cheat", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] },
+    { "name": "포지션 가이드", "short_name": "가이드", "url": "./index.html#/guide", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] },
+    { "name": "핸드 랭킹 아카데미", "short_name": "아카데미", "url": "./academy.html", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] }
+  ]
+}
