@@ -239,7 +239,7 @@
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261203k');
+    const res = await fetch('./data/book-data.json?v=20261203l');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
@@ -397,6 +397,7 @@
     if (!arr.length) return;
     const pos = Math.min(state.pos[state.mode], arr.length - 1);
     const u = arr.length ? book.units[arr[pos]] : null;
+    if (u) state.last = u.id;   // 해시로 바로 들어와도 홈의 '마지막 위치'가 실제로 본 위치와 맞게
     const page = $('#bookPage');
     page.innerHTML = pageHTML(u, pos);
     $('#pager').hidden = false;
