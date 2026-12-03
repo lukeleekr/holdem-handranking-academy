@@ -826,6 +826,52 @@
       posRows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') + '</tbody>';
   }
 
+  /* ────────────────────────────── 5분 퀴즈 ────────────────────────────── */
+  const QUIZ = [
+    { q: '플롭에서 아웃이 9장이다. 턴 한 장으로 맞힐 확률은?', a: '약 19%', opts: ['약 9%', '약 19%', '약 36%', '약 47%'], why: '9 ÷ 47 ≈ 19.1%. 2배 법칙(18%)과 거의 같습니다.' },
+    { q: '아웃 12장으로 플롭부터 리버까지 두 장을 본다. 4배 법칙 근사값은?', a: '48%', opts: ['24%', '36%', '48%', '60%'], why: '12 × 4 = 48%. 정확한 값은 45.0%로, 아웃이 많을수록 근사값이 조금 큽니다.' },
+    { q: '팟 100에 상대가 50을 베팅했다. 콜에 필요한 최소 승률은?', a: '25%', opts: ['20%', '25%', '33%', '50%'], why: '50 ÷ (100 + 50 + 50) = 25%. 콜 금액을 최종 팟으로 나눕니다.' },
+    { q: '6인 테이블, 프리플롭에서 가장 먼저 행동하는 자리는?', a: 'UTG', opts: ['BTN', 'SB', 'UTG', 'BB'], why: '빅블라인드 왼쪽 UTG가 첫 행동입니다. 버튼은 프리플롭에서 4번째, 포스트플롭에서 마지막입니다.' },
+    { q: '버튼에서 표준 프리플롭 오픈 크기는?', a: '2.2 ~ 2.5BB', opts: ['1BB 림프', '2.2 ~ 2.5BB', '4 ~ 5BB', '올인'], why: '요즘 표준은 2.2~2.5BB. 포지션이 앞설수록 작게, 블라인드가 있으면 조금 크게 갑니다.' },
+    { q: '마른 보드(A♠ 7♦ 2♣ 레인보우)에서 C-bet 크기는?', a: '1/3 팟', opts: ['1/4 팟 이하', '1/3 팟', '팟', '2배 팟'], why: '마른 보드는 상대가 맞히기 어려워 작게 자주 베팅합니다. 젖은 보드라면 1/2~2/3 팟.' },
+    { q: '같은 금액이 걸린 팟에서 플러시와 스트레이트가 맞붙으면?', a: '플러시가 이긴다', opts: ['스트레이트가 이긴다', '플러시가 이긴다', '무늬로 정한다', '동률이다'], why: '족보 서열은 스트레이트 플러시 > 포카드 > 풀하우스 > 플러시 > 스트레이트. 무늬에 별도 서열은 없습니다.' },
+    { q: '스톱로스 없이 3바이인을 잃었다. 뱅크롤 관리상 가장 먼저 할 일은?', a: '세션을 끝낸다', opts: ['바이인을 두 배로 늘린다', '세션을 끝낸다', '블러프를 늘린다', '테이블을 바꾼다'], why: '한 세션 스톱로스는 3~5바이인. 닿으면 떠나는 것이 원칙이고, 만회하려는 마음이 틸트의 시작입니다.' }
+  ];
+  const quizState = { picked: new Array(QUIZ.length).fill(null) };
+  function mountQuiz() {
+    const box = $('#quiz');
+    if (!box) return;
+    const render = () => {
+      box.innerHTML = QUIZ.map((item, qi) => {
+        const picked = quizState.picked[qi];
+        const done = picked !== null;
+        const ok = picked === item.a;
+        return `<div class="q">
+          <p class="q-title"><span class="q-no">${qi + 1}</span>${esc(item.q)}</p>
+          <div class="q-opts">${item.opts.map(o => {
+            const state = done ? (o === item.a ? ' correct' : (o === picked ? ' wrong' : '')) : '';
+            return `<button type="button" data-q="${qi}" data-o="${esc(o)}" class="q-opt${state}" ${done ? 'disabled' : ''}>${esc(o)}</button>`;
+          }).join('')}</div>
+          ${done ? `<p class="q-why ${ok ? 'ok' : 'no'}">${ok ? '정답' : '오답 — 정답은 ' + esc(item.a)} · ${esc(item.why)}</p>` : ''}
+        </div>`;
+      }).join('');
+      const answered = quizState.picked.filter(x => x !== null).length;
+      const correct = quizState.picked.filter((x, i) => x === QUIZ[i].a).length;
+      $('#quizScore').textContent = `${correct} / ${answered}${answered ? ` (${Math.round(correct / answered * 100)}%)` : ''}`;
+      box.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
+        const qi = Number(b.dataset.q);
+        if (quizState.picked[qi] !== null) return;
+        quizState.picked[qi] = b.dataset.o;
+        render();
+      }));
+    };
+    render();
+    $('#quizReset').addEventListener('click', () => {
+      quizState.picked = new Array(QUIZ.length).fill(null);
+      render();
+    });
+  }
+
   /* ────────────────────────────── 169 매트릭스 (리더) ────────────────────────────── */
   function mountReaderMatrix(gridSel, detailSel) {
     const grid = $(gridSel);
@@ -981,6 +1027,7 @@
     mountMistakes();
     mountTilt();
     mountCheat();
+    mountQuiz();
     $('#modeRead').setAttribute('aria-pressed', String(state.mode === 'read'));
     $('#modeDrill').setAttribute('aria-pressed', String(state.mode === 'drill'));
     route();

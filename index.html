@@ -14,7 +14,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
-<link rel="stylesheet" href="./assets/app.css?v=20261203e">
+<link rel="stylesheet" href="./assets/app.css?v=20261203f">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -296,6 +296,13 @@
       <p class="small muted" style="margin:10px 0 0">프리플롭 행동 순서는 UTG → HJ → CO → BTN → SB → BB. 포스트플롭은 SB → BB → UTG → … → BTN 순서로, 버튼이 항상 마지막입니다.</p>
     </div>
 
+    <div class="section-head"><h2>5분 확률 퀴즈</h2><span class="pill felt" id="quizScore">0 / 0</span></div>
+    <div class="card">
+      <p class="small muted" style="margin-top:0">방금 본 숫자로 바로 확인합니다. 고르면 즉시 채점되고 설명이 붙습니다.</p>
+      <div id="quiz"></div>
+      <div style="margin-top:14px"><button class="btn small" type="button" id="quizReset">다시 풀기</button></div>
+    </div>
+
     <p class="foot">숫자는 표준 52장 덱, 노리밋 홀덤, 상대 카드를 모르는 상태의 계산입니다. 상대의 레인지가 좁으면 실제 승률은 더 낮아집니다.</p>
   </section>
 </main>
@@ -330,6 +337,6 @@
   </div>
 </div>
 
-<script src="./assets/app.js?v=20261203e" defer></script>
+<script src="./assets/app.js?v=20261203f" defer></script>
 </body>
 </html>
