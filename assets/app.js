@@ -140,7 +140,7 @@
       let m;
       if ((m = token.match(/^([AKQJT98765432])\1\+$/))) {
         const i = RANKS.indexOf(m[1]);
-        RANKS.slice(i).forEach(r => out.add(r + r));
+        RANKS.slice(i).split('').forEach(r => out.add(r + r));
       } else if ((m = token.match(/^([AKQJT98765432])([AKQJT98765432])([so])\+$/))) {
         const hi = m[1], s = m[3];
         const a = RANKS.indexOf(hi), b = RANKS.indexOf(m[2]);
