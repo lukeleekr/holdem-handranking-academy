@@ -239,7 +239,7 @@
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261203l');
+    const res = await fetch('./data/book-data.json?v=20261205a');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
