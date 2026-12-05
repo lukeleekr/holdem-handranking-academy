@@ -21,7 +21,7 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/app.css?v=20261205b">
+<link rel="stylesheet" href="./assets/app.css?v=20261205c">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -323,18 +323,28 @@
       <span class="small muted">노리밋 · 블라인드 1/2칩</span>
     </div>
 
-    <div class="heads-up-table" aria-label="홀덤 테이블">
-      <div class="heads-up-seat">
+    <div class="heads-up-table" data-game="table" aria-label="홀덤 테이블">
+      <div class="heads-up-seat heads-up-seat-bot">
         <div class="heads-up-seat-info">
           <strong>연습 봇</strong><span data-game="bot-position" class="heads-up-position"></span><span data-game="bot-stack"></span>
         </div>
-        <div data-game="bot-cards" class="heads-up-cards" aria-label="상대 카드"></div>
+        <div class="heads-up-bot-hand">
+          <div data-game="bot-cards" class="heads-up-cards" aria-label="상대 카드"></div>
+          <div class="heads-up-last-action" data-game="bot-action" role="group" aria-label="봇의 마지막 액션" hidden>
+            <small data-game="bot-action-street"></small>
+            <strong data-game="bot-action-label"></strong>
+            <span data-game="bot-action-amount" hidden></span>
+          </div>
+        </div>
       </div>
       <div class="heads-up-community">
-        <div class="heads-up-pot"><span data-game="street"></span><b data-game="pot"></b></div>
+        <div class="heads-up-pot">
+          <span data-game="street"></span>
+          <div class="heads-up-pot-wrap"><b data-game="pot"></b><span data-game="chip-motion" aria-hidden="true"></span></div>
+        </div>
         <div data-game="board" class="heads-up-cards" aria-label="공용 카드"></div>
       </div>
-      <div class="heads-up-seat">
+      <div class="heads-up-seat heads-up-seat-player">
         <div data-game="player-cards" class="heads-up-cards" aria-label="내 카드"></div>
         <div class="heads-up-seat-info">
           <strong>나</strong><span data-game="player-position" class="heads-up-position"></span><span data-game="player-stack"></span>
@@ -353,10 +363,14 @@
           <label for="headsUpAmount" data-game="amount-label"></label>
           <div class="heads-up-raise-row">
             <input id="headsUpAmount" data-game="amount" type="number" inputmode="numeric" step="1" required aria-describedby="headsUpRange">
-            <button class="btn" type="button" data-game="max">최대</button>
             <button class="btn" type="submit" data-game="raise-button"></button>
           </div>
-          <small id="headsUpRange" class="muted" data-game="range"></small>
+          <div class="heads-up-presets" role="group" aria-label="베팅 금액 선택">
+            <button type="button" data-game="half-pot" aria-label="하프 팟 금액 선택">½ 팟</button>
+            <button type="button" data-game="full-pot" aria-label="팟 금액 선택">팟</button>
+            <button type="button" data-game="max" aria-label="올인 금액 선택">올인</button>
+            <small id="headsUpRange" class="muted" data-game="range"></small>
+          </div>
         </form>
       </div>
       <button class="btn primary" type="button" data-game="next" hidden>다음 핸드</button>
@@ -399,6 +413,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261205b"></script>
+<script type="module" src="./assets/app.js?v=20261205c"></script>
 </body>
 </html>

@@ -108,8 +108,8 @@ export class HeadsUp {
     this.lastRaise = BIG_BLIND;
     this.pay(this.button, Math.min(this.stacks[this.button], SMALL_BLIND));
     this.pay(other(this.button), Math.min(this.stacks[other(this.button)], BIG_BLIND));
-    this.log.push({ type: 'blind', seat: this.button, amount: this.bets[this.button], blind: 'SB' });
-    this.log.push({ type: 'blind', seat: other(this.button), amount: this.bets[other(this.button)], blind: 'BB' });
+    this.record({ type: 'blind', seat: this.button, amount: this.bets[this.button], blind: 'SB' });
+    this.record({ type: 'blind', seat: other(this.button), amount: this.bets[other(this.button)], blind: 'BB' });
     this.progress([this.button, other(this.button)]);
     return true;
   }
@@ -120,6 +120,10 @@ export class HeadsUp {
     this.stacks[seat] -= amount;
     this.bets[seat] += amount;
     this.pot += amount;
+  }
+
+  record(entry) {
+    this.log.push({ ...entry, pot: this.pot, stacks: [...this.stacks] });
   }
 
   legal() {
@@ -146,25 +150,25 @@ export class HeadsUp {
     const remaining = this.pending.slice(1);
 
     if (action === 'fold' && legal.toCall > 0) {
-      this.log.push({ type: action, seat });
+      this.record({ type: action, seat });
       this.finish(other(seat));
       return true;
     }
     if (action === 'check' && legal.toCall === 0) {
-      this.log.push({ type: action, seat });
+      this.record({ type: action, seat });
       this.progress(remaining);
       return true;
     }
     if (action === 'call' && legal.toCall > 0) {
       this.pay(seat, legal.toCall);
-      this.log.push({ type: action, seat, amount: legal.toCall, allIn: this.stacks[seat] === 0 });
+      this.record({ type: action, seat, amount: legal.toCall, allIn: this.stacks[seat] === 0 });
       this.progress(remaining);
       return true;
     }
     if (action === 'increase' && legal.min !== null && Number.isInteger(target)
         && target >= legal.min && target <= legal.max) {
       this.pay(seat, target - this.bets[seat]);
-      this.log.push({
+      this.record({
         type: legal.price ? 'raise' : 'bet', seat,
         amount: target, allIn: this.stacks[seat] === 0
       });
@@ -192,7 +196,7 @@ export class HeadsUp {
       this.deck.pop(); // Burn one card before every street.
       const cards = Array.from({ length: this.street === 1 ? 3 : 1 }, () => this.deck.pop());
       this.board.push(...cards);
-      this.log.push({ type: 'street', street: this.streetName, cards });
+      this.record({ type: 'street', street: this.streetName, cards });
       if (!this.stacks.includes(0)) {
         this.pending = [other(this.button), this.button];
         this.actor = this.pending[0];
@@ -208,7 +212,7 @@ export class HeadsUp {
     const seat = diff > 0 ? 0 : 1;
     const amount = Math.abs(diff);
     this.pay(seat, -amount);
-    this.log.push({ type: 'refund', seat, amount });
+    this.record({ type: 'refund', seat, amount });
   }
 
   finish(foldWinner) {
