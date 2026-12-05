@@ -1,4 +1,7 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
+import { best, parseCards } from './poker.js?v=20261205b';
+import { mountHeadsUp } from './heads-up.js?v=20261205b';
+
 (() => {
   'use strict';
 
@@ -169,8 +172,9 @@
   const combosOf = h => (h.length === 2 ? 6 : h.endsWith('s') ? 4 : 12);
 
   /* ─────────────────────── 라우팅 ─────────────────────── */
-  const views = ['home', 'guide', 'read', 'cheat'];
+  const views = ['home', 'guide', 'read', 'cheat', 'play'];
   let currentView = 'home';
+  let gameMounted = false;
 
   // 한 번이라도 읽은 기록이 있으면, 해시 없이 앱을 다시 켰을 때 마지막 위치로 이어 엽니다.
   const hasProgress = () => state.last !== null || state.pos.read > 0 || state.pos.drill > 0;
@@ -207,6 +211,14 @@
       return;
     }
     if (view === 'cheat') { showView('cheat'); return; }
+    if (view === 'play') {
+      showView('play');
+      if (!gameMounted) {
+        mountHeadsUp($('#view-play'));
+        gameMounted = true;
+      }
+      return;
+    }
     if (view === 'read') {
       showView('read');
       if (book) {
@@ -239,7 +251,7 @@
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261205a');
+    const res = await fetch('./data/book-data.json?v=20261205b');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
@@ -921,64 +933,6 @@
   }
 
   /* ────────────────────────────── 확률 계산기 ────────────────────────────── */
-  const CARD_RANKS = '23456789TJQKA';
-  const SUITS = '♣♦♥♠';
-  function parseCards(input, count, label) {
-    const tokens = input.trim().split(/[\s,]+/u).filter(Boolean);
-    if (!count.includes(tokens.length)) throw new Error(`${label} ${count.join('장 또는 ')}장을 입력해 주세요.`);
-    return tokens.map(v => {
-      const t = v.replace(/^10/u, 'T');
-      if (t.length !== 2) throw new Error(`카드 ${v}의 표기를 확인해 주세요.`);
-      const r = CARD_RANKS.indexOf(t[0].toUpperCase());
-      const s = { c: 0, d: 1, h: 2, s: 3 }[t[1].toLowerCase()] ?? SUITS.indexOf(t[1]);
-      if (r < 0 || s < 0) throw new Error(`카드 ${v}의 표기를 확인해 주세요.`);
-      return r * 4 + s;
-    });
-  }
-  const cardLabel = c => CARD_RANKS[c >> 2] + SUITS[c & 3];
-  function five(cards) {
-    const rc = new Uint8Array(15);
-    let flush = true;
-    for (const c of cards) {
-      rc[(c >> 2) + 2]++;
-      if ((c & 3) !== (cards[0] & 3)) flush = false;
-    }
-    let run = 0, straight = 0;
-    const ranks = [], byCount = [[], [], [], [], []];
-    rc[1] = rc[14];
-    for (let r = 14; r >= 1; r--) {
-      if (rc[r]) {
-        if (++run === 5 && !straight) straight = r + 4;
-        if (r > 1) { ranks.push(r); byCount[rc[r]].push(r); }
-      } else run = 0;
-    }
-    if (straight && flush) return [8, straight];
-    if (byCount[4].length) return [7, ...byCount[4], ...byCount[1]];
-    if (byCount[3].length && byCount[2].length) return [6, ...byCount[3], ...byCount[2]];
-    if (flush) return [5, ...ranks];
-    if (straight) return [4, straight];
-    if (byCount[3].length) return [3, ...byCount[3], ...byCount[1]];
-    if (byCount[2].length === 2) return [2, ...byCount[2], ...byCount[1]];
-    if (byCount[2].length) return [1, ...byCount[2], ...byCount[1]];
-    return [0, ...ranks];
-  }
-  const encode = ranks => {
-    let out = 0;
-    for (let i = 0; i < 6; i++) out = out * 15 + (ranks[i] || 0);
-    return out;
-  };
-  function best(cards) {
-    let max = -1;
-    for (let a = 0; a < cards.length - 4; a++)
-      for (let b = a + 1; b < cards.length - 3; b++)
-        for (let c = b + 1; c < cards.length - 2; c++)
-          for (let d = c + 1; d < cards.length - 1; d++)
-            for (let e = d + 1; e < cards.length; e++) {
-              const v = encode(five([cards[a], cards[b], cards[c], cards[d], cards[e]]));
-              if (v > max) max = v;
-            }
-    return max;
-  }
   function odds(hero, villain, board) {
     const known = new Set([...hero, ...villain, ...board]);
     if (known.size !== hero.length + villain.length + board.length) throw new Error('같은 카드가 두 번 나왔습니다.');

@@ -21,7 +21,7 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/app.css?v=20261205a">
+<link rel="stylesheet" href="./assets/app.css?v=20261205b">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -59,7 +59,11 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H4z"/><path d="M8 8h8M8 12h5"/></svg>
     <span>치트시트</span>
   </a>
-  <a href="./academy.html?v=20261204-center2" data-tab="academy">
+  <a href="#/play" data-tab="play">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 6h1a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H8"/><rect x="3" y="3" width="13" height="16" rx="2"/><path d="m9.5 7.5 3 3.5-3 3.5-3-3.5z"/></svg>
+    <span>게임하기</span>
+  </a>
+  <a href="./academy.html?v=20261205b" data-tab="academy">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
     <span>아카데미</span>
   </a>
@@ -77,6 +81,7 @@
         <a class="btn primary" href="#/read" id="homeRead">읽기 시작</a>
         <a class="btn" href="#/guide">실전 가이드</a>
         <a class="btn" href="#/cheat">치트시트</a>
+        <a class="btn" href="#/play">게임하기</a>
       </div>
       <div class="hero-meta">
         <span>14개 장</span><span>본편 <b id="homeReadCount">–</b>개 위치</span><span>연습 535문항</span>
@@ -194,7 +199,7 @@
         <div class="rmatrix" id="rmatrix" aria-hidden="true"></div>
         <div class="range-read" id="rangeRead"></div>
         <p class="small muted" style="margin:10px 0 0">100BB 캐시 게임, 앤티 없음, 상대도 표준적인 레인지로 칠 때의 <b>연습용 단순화</b>입니다. 실제 선택은 상대 성향·스택·앤티에 따라 달라집니다.</p>
-        <p class="small" style="margin:8px 0 0"><a href="./academy.html?v=20261204-center2">핸드 랭킹 아카데미</a>에서 G1~G8 그룹 매트릭스로 같은 169칸을 훈련할 수 있습니다.</p>
+        <p class="small" style="margin:8px 0 0"><a href="./academy.html?v=20261205b">핸드 랭킹 아카데미</a>에서 G1~G8 그룹 매트릭스로 같은 169칸을 훈련할 수 있습니다.</p>
       </div>
     </section>
 
@@ -312,6 +317,56 @@
 
     <p class="foot">숫자는 표준 52장 덱, 노리밋 홀덤, 상대 카드를 모르는 상태의 계산입니다. 상대의 레인지가 좁으면 실제 승률은 더 낮아집니다.</p>
   </section>
+  <section id="view-play" class="view wrap heads-up" hidden aria-labelledby="headsUpTitle">
+    <div class="heads-up-heading">
+      <h1 id="headsUpTitle">1대1 홀덤</h1>
+      <span class="small muted">노리밋 · 블라인드 1/2칩</span>
+    </div>
+
+    <div class="heads-up-table" aria-label="홀덤 테이블">
+      <div class="heads-up-seat">
+        <div class="heads-up-seat-info">
+          <strong>연습 봇</strong><span data-game="bot-position" class="heads-up-position"></span><span data-game="bot-stack"></span>
+        </div>
+        <div data-game="bot-cards" class="heads-up-cards" aria-label="상대 카드"></div>
+      </div>
+      <div class="heads-up-community">
+        <div class="heads-up-pot"><span data-game="street"></span><b data-game="pot"></b></div>
+        <div data-game="board" class="heads-up-cards" aria-label="공용 카드"></div>
+      </div>
+      <div class="heads-up-seat">
+        <div data-game="player-cards" class="heads-up-cards" aria-label="내 카드"></div>
+        <div class="heads-up-seat-info">
+          <strong>나</strong><span data-game="player-position" class="heads-up-position"></span><span data-game="player-stack"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card heads-up-controls">
+      <p data-game="status" class="heads-up-status" role="status" tabindex="-1"></p>
+      <div data-game="actions" class="heads-up-actions" hidden>
+        <div class="heads-up-action-row">
+          <button class="btn ghost" type="button" data-game="fold" hidden>폴드</button>
+          <button class="btn primary" type="button" data-game="match"></button>
+        </div>
+        <form data-game="raise" class="heads-up-raise">
+          <label for="headsUpAmount" data-game="amount-label"></label>
+          <div class="heads-up-raise-row">
+            <input id="headsUpAmount" data-game="amount" type="number" inputmode="numeric" step="1" required aria-describedby="headsUpRange">
+            <button class="btn" type="button" data-game="max">최대</button>
+            <button class="btn" type="submit" data-game="raise-button"></button>
+          </div>
+          <small id="headsUpRange" class="muted" data-game="range"></small>
+        </form>
+      </div>
+      <button class="btn primary" type="button" data-game="next" hidden>다음 핸드</button>
+    </div>
+
+    <details class="heads-up-log">
+      <summary>이번 핸드 기록</summary>
+      <ol data-game="log"></ol>
+    </details>
+  </section>
 </main>
 
 <!-- reader pager -->
@@ -344,6 +399,6 @@
   </div>
 </div>
 
-<script src="./assets/app.js?v=20261205a" defer></script>
+<script type="module" src="./assets/app.js?v=20261205b"></script>
 </body>
 </html>
