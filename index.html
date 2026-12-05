@@ -21,7 +21,7 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/app.css?v=20261205c">
+<link rel="stylesheet" href="./assets/app.css?v=20261205d">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -340,6 +340,7 @@
       <div class="heads-up-community">
         <div class="heads-up-pot">
           <span data-game="street"></span>
+          <span class="heads-up-table-turn" data-game="table-turn" aria-hidden="true"></span>
           <div class="heads-up-pot-wrap"><b data-game="pot"></b><span data-game="chip-motion" aria-hidden="true"></span></div>
         </div>
         <div data-game="board" class="heads-up-cards" aria-label="공용 카드"></div>
@@ -380,6 +381,16 @@
       <summary>이번 핸드 기록</summary>
       <ol data-game="log"></ol>
     </details>
+    <section class="card heads-up-history" aria-labelledby="headsUpHistoryTitle">
+      <h2 id="headsUpHistoryTitle">복기 기록</h2>
+      <p class="small muted" role="status" data-game="history-status">끝낸 핸드를 한국시간 기준으로 저장해요.</p>
+      <div class="heads-up-history-actions">
+        <select aria-label="복기 기록 날짜" data-game="history-date" disabled>
+          <option value="">저장된 날짜 없음</option>
+        </select>
+        <button type="button" data-game="history-download" class="btn" disabled>TXT 다운로드</button>
+      </div>
+    </section>
   </section>
 </main>
 
@@ -413,6 +424,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261205c"></script>
+<script type="module" src="./assets/app.js?v=20261205d"></script>
 </body>
 </html>

@@ -91,6 +91,7 @@ export class HeadsUp {
     if (this.actor !== undefined && !this.result) return false;
     if (this.stacks.includes(0)) return false;
     this.number++;
+    this.startingStacks = [...this.stacks];
     this.button = other(this.button);
     this.deck = shuffledDeck(this.random);
     this.hole = [[], []];
@@ -107,8 +108,8 @@ export class HeadsUp {
     this.log = [];
     this.lastRaise = BIG_BLIND;
     this.pay(this.button, Math.min(this.stacks[this.button], SMALL_BLIND));
-    this.pay(other(this.button), Math.min(this.stacks[other(this.button)], BIG_BLIND));
     this.record({ type: 'blind', seat: this.button, amount: this.bets[this.button], blind: 'SB' });
+    this.pay(other(this.button), Math.min(this.stacks[other(this.button)], BIG_BLIND));
     this.record({ type: 'blind', seat: other(this.button), amount: this.bets[other(this.button)], blind: 'BB' });
     this.progress([this.button, other(this.button)]);
     return true;
@@ -148,20 +149,21 @@ export class HeadsUp {
     if (!legal) return false;
     const seat = this.actor;
     const remaining = this.pending.slice(1);
+    const toCall = legal.toCall;
 
-    if (action === 'fold' && legal.toCall > 0) {
-      this.record({ type: action, seat });
+    if (action === 'fold' && toCall > 0) {
+      this.record({ type: action, seat, toCall });
       this.finish(other(seat));
       return true;
     }
-    if (action === 'check' && legal.toCall === 0) {
-      this.record({ type: action, seat });
+    if (action === 'check' && toCall === 0) {
+      this.record({ type: action, seat, toCall });
       this.progress(remaining);
       return true;
     }
-    if (action === 'call' && legal.toCall > 0) {
-      this.pay(seat, legal.toCall);
-      this.record({ type: action, seat, amount: legal.toCall, allIn: this.stacks[seat] === 0 });
+    if (action === 'call' && toCall > 0) {
+      this.pay(seat, toCall);
+      this.record({ type: action, seat, toCall, amount: toCall, allIn: this.stacks[seat] === 0 });
       this.progress(remaining);
       return true;
     }
@@ -169,7 +171,7 @@ export class HeadsUp {
         && target >= legal.min && target <= legal.max) {
       this.pay(seat, target - this.bets[seat]);
       this.record({
-        type: legal.price ? 'raise' : 'bet', seat,
+        type: legal.price ? 'raise' : 'bet', seat, toCall,
         amount: target, allIn: this.stacks[seat] === 0
       });
       this.lastRaise = Math.max(this.lastRaise, target - legal.price);
