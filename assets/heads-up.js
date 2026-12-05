@@ -1,6 +1,7 @@
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261205f';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261205f';
-const SUIT_NAMES = { '♣': '클로버', '♦': '다이아몬드', '♥': '하트', '♠': '스페이드' };
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261206a';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261206a';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261206a';
+const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
 
@@ -21,12 +22,13 @@ function cardTile(card) {
   const label = cardLabel(card);
   const rank = label.slice(0, -1);
   const suit = label.slice(-1);
-  tile.setAttribute('aria-label', rank + ' ' + SUIT_NAMES[suit]);
+  tile.setAttribute('aria-label', rank + ' ' + suitName(suit));
   if (suit === '♥' || suit === '♦') tile.classList.add('heads-up-card-red');
   const corner = document.createElement('b');
   corner.textContent = rank;
   const pip = document.createElement('span');
-  pip.textContent = suit;
+  pip.className = 'heads-up-pip';
+  pip.innerHTML = suitIcon(suit);
   tile.append(corner, pip);
   return tile;
 }
@@ -37,14 +39,28 @@ export function mountHeadsUp(root) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const wait = (duration, reduced) => new Promise(resolve =>
     setTimeout(resolve, motion.matches ? reduced : duration));
-  let game = new HeadsUp();
-  let session = crypto.randomUUID();
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { /* 첫 방문 또는 저장 불가 */ }
+  const restored = typeof saved?.session === 'string' ? HeadsUp.restore(saved.hand) : null;
+  let game = restored ?? new HeadsUp();
+  let session = restored ? saved.session : crypto.randomUUID();
+  let finishedAt = restored?.result && Number.isFinite(saved.finishedAt) ? saved.finishedAt : null;
   let recordedResult;
   const history = createHistory();
   let historyRecords = [];
   let latestDay;
   let busy = false;
+  let active = true;
   let presented, street, boardCount, shownPot, lastBotAction;
+
+  function saveProgress() {
+    finishedAt = game.result ? (finishedAt ?? Date.now()) : null;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ session, finishedAt, hand: game.snapshot() }));
+    } catch { /* 저장소를 쓸 수 없어도 현재 게임 계속 */ }
+  }
+
+  const canPlay = () => active && document.visibilityState !== 'hidden';
 
   async function refreshHistory() {
     const { records, stored, temporary } = await history.read();
@@ -89,10 +105,10 @@ export function mountHeadsUp(root) {
   function recordCompletedHand() {
     if (!game.result || game.result === recordedResult) return;
     recordedResult = game.result;
-    history.save(handRecord(game, session)).then(refreshHistory);
+    history.save(handRecord(game, session, finishedAt)).then(refreshHistory);
   }
 
-  function startPresentation() {
+  function startPresentation(animate = true) {
     els.table.dataset.turn = 'dealing';
     presented = 0;
     boardCount = 0;
@@ -108,7 +124,7 @@ export function mountHeadsUp(root) {
     els['bot-action'].hidden = true;
     els['chip-motion'].replaceChildren();
     els.log.replaceChildren();
-    play();
+    play(animate);
   }
 
   function showBalances(stacks, pot) {
@@ -131,16 +147,16 @@ export function mountHeadsUp(root) {
     badge.hidden = false;
   }
 
-  async function showEvents() {
+  async function showEvents(animate) {
     while (presented < game.log.length) {
       const entry = game.log[presented++];
       const item = document.createElement('li');
-      item.textContent = logEntry(entry);
+      item.innerHTML = coloredCards(logEntry(entry));
       els.log.append(item);
       showBalances(entry.stacks, entry.pot);
       const delta = entry.pot - shownPot;
       shownPot = entry.pot;
-      if (delta > 0 && entry.type !== 'blind' && !motion.matches) {
+      if (animate && delta > 0 && entry.type !== 'blind' && !motion.matches) {
         const chip = document.createElement('span');
         chip.className = 'heads-up-chip';
         chip.dataset.from = entry.seat === 1 ? 'bot' : 'player';
@@ -155,14 +171,14 @@ export function mountHeadsUp(root) {
         els.street.textContent = `${game.number}번째 핸드 · ${street}`;
         for (const card of entry.cards) {
           const tile = cardTile(card);
-          tile.classList.add('heads-up-card-deal');
+          if (animate) tile.classList.add('heads-up-card-deal');
           els.board.children[boardCount++].replaceWith(tile);
         }
         els.status.textContent = `${street} 공개`;
-        await wait(280, 135);
+        if (animate) await wait(280, 135);
       } else if (entry.seat === 1 && ACTIONS[entry.type]) {
         showBotAction(entry);
-        if (presented < game.log.length || game.result) {
+        if (animate && (presented < game.log.length || game.result)) {
           els.table.dataset.turn = 'bot-action';
           els.status.textContent = logEntry(entry);
           await wait(680, 530);
@@ -171,19 +187,30 @@ export function mountHeadsUp(root) {
     }
   }
 
-  async function play() {
+  async function play(animate = true) {
+    if (busy) return;
     busy = true;
     els.actions.hidden = true;
     els.next.hidden = true;
     recordCompletedHand();
     while (true) {
-      await showEvents();
+      await showEvents(animate);
       if (game.actor !== 1) break;
+      if (!canPlay()) {
+        busy = false;
+        return;
+      }
       els.table.dataset.turn = 'bot';
       els.status.textContent = '봇이 선택 중…';
       await wait(480, 350);
+      if (!canPlay()) {
+        busy = false;
+        return;
+      }
       game.actForBot();
+      saveProgress();
       recordCompletedHand();
+      animate = true;
     }
 
     if (game.result) {
@@ -192,7 +219,7 @@ export function mountHeadsUp(root) {
       if (game.result.scores.length) {
         els['bot-cards'].replaceChildren(...game.hole[1].map(card => {
           const tile = cardTile(card);
-          tile.classList.add('heads-up-card-deal');
+          if (animate) tile.classList.add('heads-up-card-deal');
           return tile;
         }));
       }
@@ -247,6 +274,7 @@ export function mountHeadsUp(root) {
 
   function playerAction(action, amount) {
     if (busy || game.actor !== 0 || !game.act(action, amount)) return;
+    saveProgress();
     play();
     els.status.focus({ preventScroll: true });
   }
@@ -272,6 +300,7 @@ export function mountHeadsUp(root) {
     } else {
       game.startHand();
     }
+    saveProgress();
     startPresentation();
     els.status.focus({ preventScroll: true });
   };
@@ -292,7 +321,16 @@ export function mountHeadsUp(root) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
+  function resumeBot() {
+    if (canPlay() && game.actor === 1) play(false);
+  }
+  document.addEventListener('visibilitychange', resumeBot);
   window.addEventListener('focus', refreshHistory);
   refreshHistory();
-  startPresentation();
+  saveProgress();
+  startPresentation(!restored);
+  return visible => {
+    active = visible;
+    resumeBot();
+  };
 }

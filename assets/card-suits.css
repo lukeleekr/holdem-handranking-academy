@@ -1,0 +1,15 @@
+.card-suit {
+  width: .91em;
+  height: .91em;
+  vertical-align: -.09em;
+}
+.card-suit.suit-red { fill: var(--suit-red, #ac1c32); }
+.card-suit.suit-black { fill: var(--suit-black, #1c1b1b); }
+.card-suit-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

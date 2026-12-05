@@ -1,13 +1,14 @@
 /* 홀덤, 한 수씩 — service worker (오프라인 캐시)
    자산 URL에 버전 쿼리가 붙어 있으므로, 배포할 때 index.html의 ?v= 값과
    아래 VERSION·ASSETS를 함께 올립니다. */
-const VERSION = 'holdem-bible-v23-2026-12-05-daily-results';
+const VERSION = 'holdem-bible-v24-2026-12-06-reviewed-reader-and-game-resume';
 const CACHE = VERSION;
-const QUERY = '20261205f';
+const QUERY = '20261206a';
 const ASSETS = [
   './',
   './index.html',
   './academy.html',
+  './academy.html?v=20261206a',
   './academy.html?v=20261205b',
   './academy.html?v=20261204-center',
   './academy.html?v=20261204-next',
@@ -15,6 +16,8 @@ const ASSETS = [
   './academy.html?v=20261204-center2',
   `./assets/app.css?v=${QUERY}`,
   `./assets/app.js?v=${QUERY}`,
+  `./assets/card-suits.css?v=${QUERY}`,
+  `./assets/card-suits.js?v=${QUERY}`,
   `./assets/poker.js?v=${QUERY}`,
   `./assets/heads-up.js?v=${QUERY}`,
   `./assets/hand-history.js?v=${QUERY}`,
@@ -40,7 +43,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith('holdem-bible-') && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });

@@ -1,6 +1,7 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
-import { best, parseCards } from './poker.js?v=20261205f';
-import { mountHeadsUp } from './heads-up.js?v=20261205f';
+import { best, cardLabel, parseCards } from './poker.js?v=20261206a';
+import { mountHeadsUp } from './heads-up.js?v=20261206a';
+import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261206a';
 
 (() => {
   'use strict';
@@ -9,7 +10,6 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const STORE = 'holdem-bible-v1';
   const THEME_KEY = 'holdem-theme-v2';
-  const HEART = /([♥♦])/u;
 
   /* ────────────────────────────── 저장 ────────────────────────────── */
   // 테마는 별도 키로 관리합니다. 기존 방문자의 저장값(어두운 테마 포함)과
@@ -18,7 +18,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   try { savedTheme = localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { savedTheme = 'light'; }
   const defaults = {
     theme: savedTheme, mode: 'read', pos: { read: 0, drill: 0 }, max: { read: 0, drill: 0 },
-    bookmarks: [], tilt: {}, last: null
+    bookmarks: [], tilt: {}, last: null, lastView: null
   };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { saved = {}; }
@@ -33,7 +33,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     try {
       localStorage.setItem(STORE, JSON.stringify({
         theme: state.theme, mode: state.mode, pos: state.pos, max: state.max,
-        bookmarks: state.bookmarks, tilt: state.tilt, last: state.last
+        bookmarks: state.bookmarks, tilt: state.tilt, last: state.last, lastView: state.lastView
       }));
       localStorage.setItem(THEME_KEY, state.theme === 'dark' ? 'dark' : 'light');
     } catch { /* 저장이 막혀도 읽기는 계속됩니다 */ }
@@ -60,8 +60,6 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   });
 
   /* ────────────────────────────── 공용 ────────────────────────────── */
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const card = s => esc(s).replace(HEART, '<span class="heart">$1</span>');
   const pct = (x, d = 1) => `${(x * 100).toFixed(d)}%`;
   const comb2 = n => n * (n - 1) / 2;
   const RANKS = 'AKQJT98765432';
@@ -174,13 +172,17 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   /* ─────────────────────── 라우팅 ─────────────────────── */
   const views = ['home', 'guide', 'read', 'cheat', 'play'];
   let currentView = 'home';
-  let gameMounted = false;
+  let setGameActive;
 
   // 한 번이라도 읽은 기록이 있으면, 해시 없이 앱을 다시 켰을 때 마지막 위치로 이어 엽니다.
   const hasProgress = () => state.last !== null || state.pos.read > 0 || state.pos.drill > 0;
 
   function showView(name) {
     currentView = name;
+    if (state.lastView !== name) {
+      state.lastView = name;
+      save();
+    }
     views.forEach(v => { const el = $('#view-' + v); if (el) el.hidden = v !== name; });
     document.body.dataset.view = name;
     $$('#tabbar a').forEach(a => {
@@ -190,12 +192,18 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     });
     if (name !== 'read') { $('#pager').hidden = true; }
     else if (book) { $('#pager').hidden = false; }
+    setGameActive?.(name === 'play');
     window.scrollTo(0, 0);
   }
 
   function route() {
     const hash = location.hash.replace(/^#\/?/, '');
     const [view, arg] = hash.split('/');
+    if (view === 'play' || (!location.hash && state.lastView === 'play')) {
+      showView('play');
+      setGameActive ??= mountHeadsUp($('#view-play'));
+      return;
+    }
     if (view === '' && hasProgress()) {
       // '#', '#/' 또는 해시 없음 = 앱을 새로 연 상태. 마지막 읽던 모드·위치부터.
       showView('read');
@@ -211,14 +219,6 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
       return;
     }
     if (view === 'cheat') { showView('cheat'); return; }
-    if (view === 'play') {
-      showView('play');
-      if (!gameMounted) {
-        mountHeadsUp($('#view-play'));
-        gameMounted = true;
-      }
-      return;
-    }
     if (view === 'read') {
       showView('read');
       if (book) {
@@ -238,6 +238,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   /* ────────────────────────────── 도서 데이터 ────────────────────────────── */
   let book = null;
   const sectionName = new Map();
+  const unitById = new Map();
   let readList = [];
   let drillList = [];
 
@@ -247,11 +248,14 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   function buildIndexes() {
     book.sections.forEach(s => sectionName.set(s.id, s.title));
     readList = []; drillList = [];
-    book.units.forEach((u, i) => (u.read ? readList : drillList).push(i));
+    book.units.forEach((u, i) => {
+      unitById.set(u.id, i);
+      (u.read ? readList : drillList).push(i);
+    });
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261205f');
+    const res = await fetch('./data/book-data.json?v=20261206a');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
@@ -319,8 +323,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     renderPage();
   }
 
-  function pageHTML(u, idx) {
-    const len = list().length;
+  function pageHTML(u) {
     const bits = [];
     const secTitle = sectionName.get(u.section) || '';
     bits.push(`<div class="folio"><span class="where">${esc(secTitle)}</span><span class="loc">위치 ${u.pages[0]}${u.pages.length > 1 ? '–' + u.pages[u.pages.length - 1] : ''}</span></div>`);
@@ -328,8 +331,8 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     if (u.kind === 'cover') {
       bits.push(`<div class="cover-page">
         <div class="cover-cards">
-          <div class="playing"><span>A</span><span class="heart">♠</span><span>A</span></div>
-          <div class="playing red"><span>K</span><span>♥</span><span>K</span></div>
+          <div class="playing"><span>A</span><span>${card('♠')}</span><span>A</span></div>
+          <div class="playing red"><span>K</span><span>${card('♥')}</span><span>K</span></div>
         </div>
         <h1>${esc(book.title)}</h1>
         <p class="lead">${esc(book.subtitle)}</p>
@@ -362,7 +365,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     }
 
     if (u.example) {
-      bits.push(`<aside class="example"><b>${esc(u.example.label)}</b><p>${card(u.example.text)}</p></aside>`);
+      bits.push(`<aside class="example"><b>${card(u.example.label)}</b><p>${card(u.example.text)}</p></aside>`);
     }
 
     if (u.table) {
@@ -373,7 +376,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
         '</tbody></table></div>');
     }
 
-    if (u.matrix) bits.push('<div id="readerMatrix" class="rmatrix" style="margin-top:14px"></div><div id="readerMatrixDetail" class="range-read"></div>');
+    if (u.matrix) bits.push('<div id="readerMatrixFilters" class="matrix-filters" aria-label="암기 그룹 강조"></div><div id="readerMatrix" class="table-wrap"></div><div id="readerMatrixDetail" class="range-read" aria-live="polite"></div>');
 
     if (u.exercise) {
       const sol = u.solution || '';
@@ -389,11 +392,19 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
       bits.push(`<div class="takeaway"><b>정리</b><span>${card(u.takeaway)}</span></div>`);
     }
 
+    if (u.sharedNotes?.length) {
+      bits.push(`<details class="shared-notes"><summary>앞에서 설명한 내용</summary>${u.sharedNotes.map(note => {
+        const source = book.units[unitById.get(note.unit)];
+        const value = note.field === 'paragraphs' ? source.paragraphs[note.index] : source[note.field];
+        return `<p>${card(value)} <button class="linklike" type="button" data-note-unit="${esc(source.id)}">위치 ${source.pages[0]}에서 읽기</button></p>`;
+      }).join('')}</details>`);
+    }
+
     if (u.calculator) bits.push('<div id="calcSlot"></div>');
 
     if (u.terms && u.terms.length) {
       bits.push(`<details class="terms"><summary>이 위치의 용어 ${u.terms.length}</summary><dl>` +
-        u.terms.map(t => `<dt>${esc(t.term)}</dt><dd>${card(t.definition)}</dd>`).join('') + '</dl></details>');
+        u.terms.map(t => `<dt>${card(t.term)}</dt><dd>${card(t.definition)}</dd>`).join('') + '</dl></details>');
     }
     if (u.sources && u.sources.length) {
       bits.push(`<details class="sources"><summary>참고 자료 ${u.sources.length}</summary><ul>` +
@@ -411,14 +422,14 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     const u = arr.length ? book.units[arr[pos]] : null;
     if (u) state.last = u.id;   // 해시로 바로 들어와도 홈의 '마지막 위치'가 실제로 본 위치와 맞게
     const page = $('#bookPage');
-    page.innerHTML = pageHTML(u, pos);
+    page.innerHTML = pageHTML(u);
     $('#pager').hidden = false;
 
     const ratio = (pos + 1) / arr.length;
     $('#progressFill').style.width = (ratio * 100) + '%';
     $('#progressLabel').textContent = state.mode === 'read' ? '본편' : '연습';
     $('#progressCount').textContent = `${pos + 1} / ${arr.length}`;
-    $('#posTitle').textContent = u.display;
+    $('#posTitle').innerHTML = card(u.display);
     $('#posMeta').textContent = `${u.pages[0]}${u.pages.length > 1 ? '–' + u.pages[u.pages.length - 1] : ''}쪽 · ${pos + 1}/${arr.length}`;
     $('#prevBtn').disabled = pos === 0;
     $('#nextBtn').disabled = pos === arr.length - 1;
@@ -432,6 +443,12 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     if (window.scrollY > 8) window.scrollTo(0, 0);
     page.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => goto(Number(b.dataset.jump))));
     page.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    page.querySelectorAll('[data-note-unit]').forEach(b => b.addEventListener('click', () => {
+      const index = unitById.get(b.dataset.noteUnit);
+      const mode = book.units[index].read ? 'read' : 'drill';
+      setMode(mode);
+      goto(list().indexOf(index));
+    }));
 
     const reveal = $('#revealBtn');
     if (reveal) {
@@ -827,7 +844,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     $('#rankList').innerHTML = HAND_RANKS.map((r, i) => `<div class="rank-row">
       <span class="no">${i + 1}</span>
       <span><span class="name">${esc(r.n)}</span><span class="desc" style="display:block">${esc(r.d)}</span></span>
-      <span class="mini">${r.c.map(([v, s]) => `<span class="mini-c ${s === '♥' || s === '♦' ? 'red' : ''}">${v}${s}</span>`).join('')}</span>
+      <span class="mini">${r.c.map(([v, s]) => `<span class="mini-c ${s === '♥' || s === '♦' ? 'red' : ''}">${card(v + s)}</span>`).join('')}</span>
     </div>`).join('');
 
     let rows = '<thead><tr><th>아웃</th><th>턴 (1장)</th><th>리버 (1장)</th><th>플롭→리버 (2장)</th><th>2·4 근사</th></tr></thead><tbody>';
@@ -878,7 +895,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
         const done = picked !== null;
         const ok = picked === item.a;
         return `<div class="q">
-          <p class="q-title"><span class="q-no">${qi + 1}</span>${esc(item.q)}</p>
+          <p class="q-title"><span class="q-no">${qi + 1}</span>${card(item.q)}</p>
           <div class="q-opts">${item.opts.map(o => {
             const state = done ? (o === item.a ? ' correct' : (o === picked ? ' wrong' : '')) : '';
             return `<button type="button" data-q="${qi}" data-o="${esc(o)}" class="q-opt${state}" ${done ? 'disabled' : ''}>${esc(o)}</button>`;
@@ -906,9 +923,13 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
   /* ────────────────────────────── 169 매트릭스 (리더) ────────────────────────────── */
   function mountReaderMatrix(gridSel, detailSel) {
     const grid = $(gridSel);
-    if (!grid) return;
-    let html = '';
+    const filters = $('#readerMatrixFilters');
+    const detail = $(detailSel);
+    const ranks = [...RANKS];
+    const selectedGroups = new Set();
+    let rows = '';
     for (let i = 0; i < 13; i++) {
+      rows += `<tr><th scope="row">${ranks[i]}</th>`;
       for (let j = 0; j < 13; j++) {
         let h;
         if (i === j) h = RANKS[i] + RANKS[i];
@@ -917,19 +938,36 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
         const g = GMAP[h] || 0;
         const bg = g ? GCOLOR[g - 1] : '#d1d5db';
         const fg = g ? gInk(g) : '#17231c';
-        html += `<span data-hand="${h}" style="background:${bg};color:${fg};cursor:pointer" title="${h}">${h}</span>`;
+        rows += `<td><button type="button" data-hand="${h}" data-group="${g}" style="background:${bg};color:${fg}" aria-label="${ranks[i]}행 ${ranks[j]}열, ${h}, ${g ? 'G' + g : '그룹 외'}" aria-pressed="false">${h}</button></td>`;
       }
+      rows += '</tr>';
     }
-    grid.innerHTML = html;
-    const detail = $(detailSel);
-    const show = h => {
+    grid.innerHTML = `<table class="book-matrix" aria-label="시작 핸드 169칸 좌표 매트릭스"><thead><tr><td></td>
+      ${ranks.map(r => `<th scope="col">${r}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+    filters.innerHTML = GCOLOR.map((color, index) => `<button type="button" class="btn small" data-group="${index + 1}" aria-pressed="false">
+      <i aria-hidden="true" style="background:${color}"></i>G${index + 1}</button>`).join('');
+    const cells = [...grid.querySelectorAll('[data-hand]')];
+    function show(cell) {
+      grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      cell.setAttribute('aria-pressed', 'true');
+      const h = cell.dataset.hand;
       const g = GMAP[h] || 0;
-      const sup = SUPPLEMENT.has(h);
-      detail.innerHTML = `<b>${h}</b> · ${g ? `G${g} · Hand Ranking Academy v11` : '분류 없음'}
-        ${sup ? ' · Sklansky–Malmuth 보완' : ''}${h === 'AJs' ? ' · 앱 자체 보완' : ''}`;
-    };
-    grid.querySelectorAll('[data-hand]').forEach(el => el.addEventListener('click', () => show(el.dataset.hand)));
-    show('AKs');
+      const source = SUPPLEMENT.has(h) ? '스클랜스키와 맬머스의 분류표를 참고한 핸드'
+        : h === 'AJs' ? '기존 아카데미의 G3 분류를 유지한 핸드'
+          : 'Mr. Twice의 저서를 참고한 핸드';
+      const row = cell.closest('tr').rowIndex - 1;
+      const col = cell.closest('td').cellIndex - 1;
+      detail.innerHTML = `<b>${h}</b> · ${ranks[row]}행 × ${ranks[col]}열 · ${g ? `G${g} · ${source}` : '그룹 외'}`;
+    }
+    cells.forEach(cell => cell.addEventListener('click', () => show(cell)));
+    filters.querySelectorAll('[data-group]').forEach(button => button.addEventListener('click', () => {
+      const group = button.dataset.group;
+      if (selectedGroups.has(group)) selectedGroups.delete(group);
+      else selectedGroups.add(group);
+      button.setAttribute('aria-pressed', String(selectedGroups.has(group)));
+      cells.forEach(cell => cell.classList.toggle('dimmed', selectedGroups.size > 0 && !selectedGroups.has(cell.dataset.group)));
+    }));
+    show(grid.querySelector('[data-hand="AKs"]'));
   }
 
   /* ────────────────────────────── 확률 계산기 ────────────────────────────── */
@@ -939,22 +977,58 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
     const deck = Array.from({ length: 52 }, (_, i) => i).filter(c => !known.has(c));
     const cmp = cs => Math.sign(best([...hero, ...cs]) - best([...villain, ...cs]));
     const total = [0, 0, 0];
+    const byCard = deck.map(card => ({ card, leader: 0, counts: [0, 0, 0] }));
     if (board.length === 3) {
-      for (let i = 0; i < deck.length; i++)
-        for (let j = i + 1; j < deck.length; j++) total[cmp([...board, deck[i], deck[j]]) + 1]++;
+      for (let i = 0; i < deck.length; i++) {
+        byCard[i].leader = cmp([...board, deck[i]]);
+        for (let j = i + 1; j < deck.length; j++) {
+          const result = cmp([...board, deck[i], deck[j]]) + 1;
+          total[result]++;
+          byCard[i].counts[result]++;
+          byCard[j].counts[result]++;
+        }
+      }
     } else if (board.length === 4) {
-      for (const c of deck) total[cmp([...board, c]) + 1]++;
+      for (const row of byCard) {
+        row.leader = cmp([...board, row.card]);
+        total[row.leader + 1]++;
+      }
     } else {
       total[cmp(board) + 1]++;
+      byCard.length = 0;
     }
-    return { total, deck: deck.length, present: cmp(board) };
+    return { total, deckSize: deck.length, present: cmp(board), byCard };
   }
+
+  const resultName = result => result > 0 ? 'A 선두' : result < 0 ? 'B 선두' : '동률';
+
+  function oddsBreakdown(boardLength, deckSize, byCard) {
+    if (!byCard.length) return '';
+    const flop = boardLength === 3;
+    const leadCounts = [0, 0, 0];
+    const rows = byCard.map(({ card: value, leader, counts: [loss, tie, win] }) => {
+      leadCounts[leader + 1]++;
+      const cells = flop
+        ? [resultName(leader), win, tie, loss, pct((win + tie / 2) / (deckSize - 1), 2)]
+        : [leader > 0 ? 'A 승' : leader < 0 ? 'B 승' : '동률'];
+      return `<tr><th scope="row">${card(cardLabel(value))}</th>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`;
+    }).join('');
+    const headers = flop ? ['턴', '턴의 선두', 'A 승', '동률', 'B 승', 'A 지분'] : ['리버', '결과'];
+    return `<details class="odds-detail">
+      <summary>${flop ? '턴 카드별 리버 결과' : '리버 카드별 승패'}</summary>
+      ${flop ? `<p>턴에서는 A가 ${leadCounts[2]}장, B가 ${leadCounts[0]}장에서 앞서고 ${leadCounts[1]}장에서 비긴다.
+        각 행에는 해당 턴 카드를 뺀 리버 후보 ${deckSize - 1}장이 들어 있다.
+        전체 표는 턴·리버 순서를 구분하므로 ${deckSize}×${deckSize - 1}=${(deckSize * (deckSize - 1)).toLocaleString()}가지다.</p>` : ''}
+      <div class="table-wrap"><table class="data"><thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    </details>`;
+  }
+
   function mountCalculator(config) {
     const slot = $('#calcSlot');
     if (!slot) return;
     slot.innerHTML = `<div class="calc" style="background:var(--paper-2);margin-top:16px">
       <h3 style="margin:0">두 손을 놓고 검산</h3>
-      <p class="small muted" style="margin:0">A♠ 또는 As처럼 쓰고 카드 사이는 띄웁니다. 보드는 3·4·5장.</p>
+      <p class="small muted" style="margin:0">${card('A♠ 또는 As처럼 쓰고 카드 사이는 띄웁니다. 보드는 3·4·5장.')}</p>
       <div class="calc-row">
         <label class="small" style="font-weight:700;flex-basis:100%">A (나)
           <input type="text" id="calcHero" value="${esc(config.hero || '')}" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin-top:4px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--card)">
@@ -977,10 +1051,15 @@ import { mountHeadsUp } from './heads-up.js?v=20261205f';
           const hero = parseCards($('#calcHero').value, [2], 'A의 홀카드는');
           const villain = parseCards($('#calcVillain').value, [2], 'B의 홀카드는');
           const board = parseCards($('#calcBoard').value, [3, 4, 5], '보드는');
-          const { total: [loss, tie, win], deck } = odds(hero, villain, board);
+          const { total: [loss, tie, win], deckSize, present, byCard } = odds(hero, villain, board);
           const n = loss + tie + win;
-          out.innerHTML = `<p style="margin:0 0 4px"><b>A 승 ${pct(win / n, 2)}</b> · 무승부 ${pct(tie / n, 2)} · B 승 ${pct(loss / n, 2)}</p>
-            <p class="small muted" style="margin:0">가능한 런아웃 ${n.toLocaleString()}개 (남은 카드 ${deck}장) · A 에퀴티 ${pct((win + tie / 2) / n, 2)}</p>`;
+          const cases = board.length === 3 ? `${deckSize}×${deckSize - 1}÷2=${n.toLocaleString()}가지`
+            : board.length === 4 ? `남은 리버 ${deckSize}가지` : '입력한 리버 보드 1가지';
+          out.innerHTML = `<p><b>A 승 ${win}회 · ${pct(win / n, 2)}</b> / B 승 ${loss}회 · ${pct(loss / n, 2)} / 무승부 ${tie}회 · ${pct(tie / n, 2)}</p>
+            <p>현재 ${resultName(present)}. 가능한 최종 보드는 ${cases}다.
+              ${board.length === 3 ? '턴과 리버의 순서를 바꾼 쌍은 같은 최종 보드이므로 2로 나눈다.' : ''}</p>
+            <p>A 에퀴티 = (${win} + ${tie} ÷ 2) ÷ ${n.toLocaleString()} = <b>${pct((win + tie / 2) / n, 2)}</b></p>
+            ${oddsBreakdown(board.length, deckSize, byCard)}`;
         } catch (err) {
           out.innerHTML = `<span class="small" style="color:var(--red)">${esc(err.message)}</span>`;
         }

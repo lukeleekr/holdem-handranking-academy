@@ -1,4 +1,4 @@
-import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261205f';
+import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261206a';
 
 const NAMES = ['나', '봇'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {

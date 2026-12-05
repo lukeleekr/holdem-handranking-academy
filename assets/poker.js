@@ -69,6 +69,10 @@ const SMALL_BLIND = 1;
 const BIG_BLIND = 2;
 const STREETS = ['프리플롭', '플롭', '턴', '리버'];
 const other = seat => 1 - seat;
+const HAND_STATE = [
+  'number', 'button', 'stacks', 'startingStacks', 'deck', 'hole', 'board',
+  'street', 'pot', 'bets', 'result', 'log', 'lastRaise', 'pending', 'actor'
+];
 
 export function shuffledDeck(random = Math.random) {
   const deck = Array.from({ length: 52 }, (_, card) => card);
@@ -86,6 +90,27 @@ export class HeadsUp {
     this.button = 1;
     this.stacks = [STARTING_STACK, STARTING_STACK];
     this.startHand();
+  }
+
+  snapshot() {
+    return Object.fromEntries(HAND_STATE.map(key => [key, this[key]]));
+  }
+
+  static restore(saved, random = Math.random) {
+    if (!saved || !HAND_STATE.every(key => Object.hasOwn(saved, key))) return null;
+    const { number, button, actor, street, board, deck, hole, stacks, startingStacks, bets, pending, log, result } = saved;
+    if (!Number.isInteger(number) || number < 1 || ![0, 1].includes(button)
+        || ![0, 1, null].includes(actor) || !Number.isInteger(street) || !STREETS[street]
+        || ![board, deck, hole, stacks, startingStacks, bets, pending, log].every(Array.isArray)
+        || board.length !== [0, 3, 4, 5][street] || hole.length !== 2
+        || !hole.every(cards => Array.isArray(cards) && cards.length === 2)
+        || ![stacks, startingStacks, bets].every(pair => pair.length === 2 && pair.every(n => Number.isInteger(n) && n >= 0))
+        || pending[0] !== (actor ?? undefined)
+        || (actor === null ? !Array.isArray(result?.scores) : result !== null)) return null;
+    const game = Object.create(HeadsUp.prototype);
+    for (const key of HAND_STATE) game[key] = saved[key];
+    game.random = random;
+    return game;
   }
 
   startHand() {
