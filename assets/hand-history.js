@@ -1,4 +1,4 @@
-import { cardLabel, handName } from './poker.js?v=20261205d';
+import { cardLabel, handName } from './poker.js?v=20261205e';
 
 const NAMES = ['나', '봇'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
@@ -48,21 +48,32 @@ export function handRecord(game, session, finishedAt = Date.now()) {
   ];
 
   let pot = 0;
+  const paid = [0, 0];
+  const returned = [0, 0];
   for (const entry of game.log) {
+    const change = entry.pot - pot;
+    if (change > 0) paid[entry.seat] += change;
+    if (entry.type === 'refund') returned[entry.seat] += entry.amount;
     if (entry.type === 'street') {
       lines.push('', `[${logEntry(entry)}] 시작 팟 ${entry.pot}칩`);
     } else {
       const price = entry.toCall ? ` · 콜 비용 ${entry.toCall}칩` : '';
-      const increase = entry.type === 'raise' ? ` · ${entry.pot - pot}칩 추가` : '';
+      const increase = entry.type === 'raise' ? ` · ${change}칩 추가` : '';
       lines.push(`${logEntry(entry)}${price}${increase} | 팟 ${pot} → ${entry.pot}칩`);
     }
     pot = entry.pot;
   }
 
   const net = game.stacks[0] - game.startingStacks[0];
-  lines.push('');
-  if (game.result.scores.length) lines.push(`쇼다운 봇 카드 ${cardsText(game.hole[1])}`);
+  const contributions = NAMES.map((name, seat) => {
+    const refund = returned[seat];
+    const note = refund ? ` (${paid[seat]}칩 납부, ${refund}칩 반환)` : '';
+    return `${name} ${paid[seat] - refund}칩${note}`;
+  }).join(' · ');
   lines.push(
+    '',
+    `최종 팟 기여분 ${contributions}`,
+    game.result.scores.length ? `쇼다운 봇 카드 ${cardsText(game.hole[1])}` : '봇 카드 미공개',
     `결과 ${resultText(game.result)}`,
     `종료 스택 ${showStack(game.stacks)} · 내 손익 ${net > 0 ? '+' : ''}${net}칩`
   );

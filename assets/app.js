@@ -1,6 +1,6 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
-import { best, parseCards } from './poker.js?v=20261205d';
-import { mountHeadsUp } from './heads-up.js?v=20261205d';
+import { best, parseCards } from './poker.js?v=20261205e';
+import { mountHeadsUp } from './heads-up.js?v=20261205e';
 
 (() => {
   'use strict';
@@ -251,7 +251,7 @@ import { mountHeadsUp } from './heads-up.js?v=20261205d';
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261205d');
+    const res = await fetch('./data/book-data.json?v=20261205e');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();

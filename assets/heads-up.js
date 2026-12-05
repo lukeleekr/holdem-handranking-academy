@@ -1,5 +1,5 @@
-import { HeadsUp, cardLabel } from './poker.js?v=20261205d';
-import { createHistory, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261205d';
+import { HeadsUp, cardLabel } from './poker.js?v=20261205e';
+import { createHistory, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261205e';
 const SUIT_NAMES = { '♣': '클로버', '♦': '다이아몬드', '♥': '하트', '♠': '스페이드' };
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -46,14 +46,6 @@ export function mountHeadsUp(root) {
   let busy = false;
   let presented, street, boardCount, shownPot, lastBotAction;
 
-  function showTurn(turn) {
-    els.table.dataset.turn = turn;
-    els['table-turn'].textContent = {
-      player: '내 차례', bot: '봇 차례', 'bot-action': '봇 차례',
-      dealing: '카드 공개 중', done: '핸드 종료'
-    }[turn];
-  }
-
   async function refreshHistory() {
     const { records, stored, temporary } = await history.read();
     historyRecords = records;
@@ -86,7 +78,7 @@ export function mountHeadsUp(root) {
   }
 
   function startPresentation() {
-    showTurn('dealing');
+    els.table.dataset.turn = 'dealing';
     presented = 0;
     boardCount = 0;
     shownPot = 0;
@@ -144,7 +136,7 @@ export function mountHeadsUp(root) {
 
       if (entry.type === 'street') {
         street = entry.street;
-        showTurn('dealing');
+        els.table.dataset.turn = 'dealing';
         els.street.textContent = `${game.number}번째 핸드 · ${street}`;
         for (const card of entry.cards) {
           const tile = cardTile(card);
@@ -156,7 +148,7 @@ export function mountHeadsUp(root) {
       } else if (entry.seat === 1 && ACTIONS[entry.type]) {
         showBotAction(entry);
         if (presented < game.log.length || game.result) {
-          showTurn('bot-action');
+          els.table.dataset.turn = 'bot-action';
           els.status.textContent = logEntry(entry);
           await wait(680, 530);
         }
@@ -172,7 +164,7 @@ export function mountHeadsUp(root) {
     while (true) {
       await showEvents();
       if (game.actor !== 1) break;
-      showTurn('bot');
+      els.table.dataset.turn = 'bot';
       els.status.textContent = '봇이 선택 중…';
       await wait(480, 350);
       game.actForBot();
@@ -180,7 +172,7 @@ export function mountHeadsUp(root) {
     }
 
     if (game.result) {
-      showTurn('done');
+      els.table.dataset.turn = 'done';
       showBalances(game.stacks, game.result.amount);
       if (game.result.scores.length) {
         els['bot-cards'].replaceChildren(...game.hole[1].map(card => {
@@ -193,7 +185,7 @@ export function mountHeadsUp(root) {
       els.next.textContent = game.stacks.includes(0) ? '새 게임 · 각 100칩' : '다음 핸드';
       els.next.hidden = false;
     } else {
-      showTurn('player');
+      els.table.dataset.turn = 'player';
       const currentBotAction = lastBotAction?.street === street ? lastBotAction.entry : null;
       const options = game.legal();
       els.status.textContent = '내 차례';

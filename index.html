@@ -21,7 +21,7 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/app.css?v=20261205d">
+<link rel="stylesheet" href="./assets/app.css?v=20261205e">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -327,6 +327,7 @@
       <div class="heads-up-seat heads-up-seat-bot">
         <div class="heads-up-seat-info">
           <strong>연습 봇</strong><span data-game="bot-position" class="heads-up-position"></span><span data-game="bot-stack"></span>
+          <span class="heads-up-seat-turn" aria-hidden="true">봇 차례</span>
         </div>
         <div class="heads-up-bot-hand">
           <div data-game="bot-cards" class="heads-up-cards" aria-label="상대 카드"></div>
@@ -340,7 +341,6 @@
       <div class="heads-up-community">
         <div class="heads-up-pot">
           <span data-game="street"></span>
-          <span class="heads-up-table-turn" data-game="table-turn" aria-hidden="true"></span>
           <div class="heads-up-pot-wrap"><b data-game="pot"></b><span data-game="chip-motion" aria-hidden="true"></span></div>
         </div>
         <div data-game="board" class="heads-up-cards" aria-label="공용 카드"></div>
@@ -349,6 +349,7 @@
         <div data-game="player-cards" class="heads-up-cards" aria-label="내 카드"></div>
         <div class="heads-up-seat-info">
           <strong>나</strong><span data-game="player-position" class="heads-up-position"></span><span data-game="player-stack"></span>
+          <span class="heads-up-seat-turn" aria-hidden="true">내 차례</span>
         </div>
       </div>
     </div>
@@ -424,6 +425,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261205d"></script>
+<script type="module" src="./assets/app.js?v=20261205e"></script>
 </body>
 </html>
