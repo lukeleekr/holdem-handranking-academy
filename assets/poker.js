@@ -1,0 +1,273 @@
+const CARD_RANKS = '23456789TJQKA';
+const SUITS = '♣♦♥♠';
+export function parseCards(input, count, label) {
+  const tokens = input.trim().split(/[\s,]+/u).filter(Boolean);
+  if (!count.includes(tokens.length)) throw new Error(`${label} ${count.join('장 또는 ')}장을 입력해 주세요.`);
+  return tokens.map(v => {
+    const t = v.replace(/^10/u, 'T');
+    if (t.length !== 2) throw new Error(`카드 ${v}의 표기를 확인해 주세요.`);
+    const r = CARD_RANKS.indexOf(t[0].toUpperCase());
+    const s = { c: 0, d: 1, h: 2, s: 3 }[t[1].toLowerCase()] ?? SUITS.indexOf(t[1]);
+    if (r < 0 || s < 0) throw new Error(`카드 ${v}의 표기를 확인해 주세요.`);
+    return r * 4 + s;
+  });
+}
+export const cardLabel = c => CARD_RANKS[c >> 2].replace('T', '10') + SUITS[c & 3];
+function five(cards) {
+  const rc = new Uint8Array(15);
+  let flush = true;
+  for (const c of cards) {
+    rc[(c >> 2) + 2]++;
+    if ((c & 3) !== (cards[0] & 3)) flush = false;
+  }
+  let run = 0, straight = 0;
+  const ranks = [], byCount = [[], [], [], [], []];
+  rc[1] = rc[14];
+  for (let r = 14; r >= 1; r--) {
+    if (rc[r]) {
+      if (++run === 5 && !straight) straight = r + 4;
+      if (r > 1) { ranks.push(r); byCount[rc[r]].push(r); }
+    } else run = 0;
+  }
+  if (straight && flush) return [8, straight];
+  if (byCount[4].length) return [7, ...byCount[4], ...byCount[1]];
+  if (byCount[3].length && byCount[2].length) return [6, ...byCount[3], ...byCount[2]];
+  if (flush) return [5, ...ranks];
+  if (straight) return [4, straight];
+  if (byCount[3].length) return [3, ...byCount[3], ...byCount[1]];
+  if (byCount[2].length === 2) return [2, ...byCount[2], ...byCount[1]];
+  if (byCount[2].length) return [1, ...byCount[2], ...byCount[1]];
+  return [0, ...ranks];
+}
+const encode = ranks => {
+  let out = 0;
+  for (let i = 0; i < 6; i++) out = out * 15 + (ranks[i] || 0);
+  return out;
+};
+export function best(cards) {
+  let max = -1;
+  for (let a = 0; a < cards.length - 4; a++)
+    for (let b = a + 1; b < cards.length - 3; b++)
+      for (let c = b + 1; c < cards.length - 2; c++)
+        for (let d = c + 1; d < cards.length - 1; d++)
+          for (let e = d + 1; e < cards.length; e++) {
+            const v = encode(five([cards[a], cards[b], cards[c], cards[d], cards[e]]));
+            if (v > max) max = v;
+          }
+  return max;
+}
+
+export function handName(score) {
+  const category = Math.floor(score / 15 ** 5);
+  if (category === 8 && Math.floor(score / 15 ** 4) % 15 === 14) return '로열 플러시';
+  return ['하이 카드', '원페어', '투페어', '트리플', '스트레이트',
+    '플러시', '풀하우스', '포카드', '스트레이트 플러시'][category];
+}
+
+const SMALL_BLIND = 1;
+const BIG_BLIND = 2;
+const STREETS = ['프리플롭', '플롭', '턴', '리버'];
+const other = seat => 1 - seat;
+
+export function shuffledDeck(random = Math.random) {
+  const deck = Array.from({ length: 52 }, (_, card) => card);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+export class HeadsUp {
+  constructor(random = Math.random) {
+    this.random = random;
+    this.number = 0;
+    this.button = 1;
+    this.stacks = [100, 100];
+    this.startHand();
+  }
+
+  startHand() {
+    if (this.actor !== undefined && !this.result) return false;
+    if (this.stacks.includes(0)) return false;
+    this.number++;
+    this.button = other(this.button);
+    this.deck = shuffledDeck(this.random);
+    this.hole = [[], []];
+    for (let i = 0; i < 2; i++) {
+      // 첫 카드는 빅 블라인드에게 줍니다.
+      this.hole[other(this.button)].push(this.deck.pop());
+      this.hole[this.button].push(this.deck.pop());
+    }
+    this.board = [];
+    this.street = 0;
+    this.pot = 0;
+    this.bets = [0, 0];
+    this.result = null;
+    this.log = [];
+    this.lastRaise = BIG_BLIND;
+    this.pay(this.button, Math.min(this.stacks[this.button], SMALL_BLIND));
+    this.pay(other(this.button), Math.min(this.stacks[other(this.button)], BIG_BLIND));
+    this.log.push({ type: 'blind', seat: this.button, amount: this.bets[this.button], blind: 'SB' });
+    this.log.push({ type: 'blind', seat: other(this.button), amount: this.bets[other(this.button)], blind: 'BB' });
+    this.progress([this.button, other(this.button)]);
+    return true;
+  }
+
+  get streetName() { return STREETS[this.street]; }
+
+  pay(seat, amount) {
+    this.stacks[seat] -= amount;
+    this.bets[seat] += amount;
+    this.pot += amount;
+  }
+
+  legal() {
+    if (this.actor === null) return null;
+    const seat = this.actor;
+    const price = Math.max(...this.bets);
+    const toCall = Math.min(price - this.bets[seat], this.stacks[seat]);
+    const max = this.bets[seat] + this.stacks[seat];
+    const fullMin = price + this.lastRaise;
+    // A smaller increase is legal only when it uses the player's entire stack.
+    const increase = this.stacks[other(seat)] > 0 && max > price;
+    return {
+      price,
+      toCall,
+      min: increase ? Math.min(fullMin, max) : null,
+      max: increase ? max : null
+    };
+  }
+
+  act(action, target) {
+    const legal = this.legal();
+    if (!legal) return false;
+    const seat = this.actor;
+    const remaining = this.pending.slice(1);
+
+    if (action === 'fold' && legal.toCall > 0) {
+      this.log.push({ type: action, seat });
+      this.finish(other(seat));
+      return true;
+    }
+    if (action === 'check' && legal.toCall === 0) {
+      this.log.push({ type: action, seat });
+      this.progress(remaining);
+      return true;
+    }
+    if (action === 'call' && legal.toCall > 0) {
+      this.pay(seat, legal.toCall);
+      this.log.push({ type: action, seat, amount: legal.toCall, allIn: this.stacks[seat] === 0 });
+      this.progress(remaining);
+      return true;
+    }
+    if (action === 'increase' && legal.min !== null && Number.isInteger(target)
+        && target >= legal.min && target <= legal.max) {
+      this.pay(seat, target - this.bets[seat]);
+      this.log.push({
+        type: legal.price ? 'raise' : 'bet', seat,
+        amount: target, allIn: this.stacks[seat] === 0
+      });
+      this.lastRaise = Math.max(this.lastRaise, target - legal.price);
+      this.progress([other(seat)]);
+      return true;
+    }
+    return false;
+  }
+
+  progress(pending) {
+    this.pending = pending.filter(seat => this.stacks[seat] > 0);
+    if (this.stacks.includes(0)) {
+      // Once someone is all-in, only a player who still owes chips can act.
+      this.pending = this.pending.filter(seat => this.bets[seat] < this.bets[other(seat)]);
+    }
+    this.actor = this.pending[0] ?? null;
+    if (this.actor !== null) return;
+
+    this.returnUncalled();
+    while (this.street < STREETS.length - 1) {
+      this.street++;
+      this.bets = [0, 0];
+      this.lastRaise = BIG_BLIND;
+      this.deck.pop(); // Burn one card before every street.
+      const cards = Array.from({ length: this.street === 1 ? 3 : 1 }, () => this.deck.pop());
+      this.board.push(...cards);
+      this.log.push({ type: 'street', street: this.streetName, cards });
+      if (!this.stacks.includes(0)) {
+        this.pending = [other(this.button), this.button];
+        this.actor = this.pending[0];
+        return;
+      }
+    }
+    this.finish();
+  }
+
+  returnUncalled() {
+    const diff = this.bets[0] - this.bets[1];
+    if (diff === 0) return;
+    const seat = diff > 0 ? 0 : 1;
+    const amount = Math.abs(diff);
+    this.pay(seat, -amount);
+    this.log.push({ type: 'refund', seat, amount });
+  }
+
+  finish(foldWinner) {
+    this.returnUncalled();
+    const showdown = foldWinner === undefined;
+    const scores = showdown ? this.hole.map(cards => best([...cards, ...this.board])) : [];
+    const winningSeat = foldWinner ?? (scores[0] === scores[1] ? null : Number(scores[1] > scores[0]));
+    const amount = this.pot;
+    if (winningSeat === null) {
+      this.stacks[0] += amount / 2;
+      this.stacks[1] += amount / 2;
+    } else {
+      this.stacks[winningSeat] += amount;
+    }
+    this.result = { winner: winningSeat, amount, scores };
+    this.pot = 0;
+    this.actor = null;
+    this.pending = [];
+  }
+
+  actForBot() {
+    if (this.actor !== 1) return;
+    const { price, toCall, min, max } = this.legal();
+    const strength = botStrength(this.hole[1], this.board);
+    const roll = this.random();
+    if (toCall && strength + roll * 0.36 < 0.23 + toCall / (this.pot + toCall)) {
+      this.act('fold');
+      return;
+    }
+    const raiseChance = (strength > 0.7 ? 0.58 : 0.09) * (toCall ? 0.55 : 1);
+    if (min !== null && roll < raiseChance) {
+      const size = this.street ? Math.ceil(this.pot * 0.6) : BIG_BLIND * 2;
+      const effective = this.bets[0] + this.stacks[0];
+      this.act('increase', Math.min(max, Math.max(min, Math.min(effective, price + size))));
+      return;
+    }
+    this.act(toCall ? 'call' : 'check');
+  }
+}
+
+function botStrength(cards, board) {
+  const ranks = cards.map(card => (card >> 2) + 2).sort((a, b) => b - a);
+  if (!board.length) {
+    const [high, low] = ranks;
+    if (high === low) return 0.63 + high / 50;
+    return 0.12 + (high + low) / 55
+      + ((cards[0] & 3) === (cards[1] & 3) ? 0.08 : 0)
+      + (high - low <= 2 ? 0.05 : 0);
+  }
+
+  const score = best([...cards, ...board]);
+  const category = Math.floor(score / 15 ** 5);
+  if (board.length === 5 && best(board) === score) return 0.35;
+  const boardRanks = board.map(card => (card >> 2) + 2);
+  if (category >= 3) return Math.min(1, 0.78 + category * 0.03);
+  if (category === 2) return 0.76;
+  if (ranks.includes(Math.max(...boardRanks)) || ranks[0] === ranks[1]) return 0.72;
+  if (ranks.some(rank => boardRanks.includes(rank))) return 0.52;
+  const suits = [0, 0, 0, 0];
+  for (const card of [...cards, ...board]) suits[card & 3]++;
+  return board.length < 5 && suits.includes(4) ? 0.49 : 0.20 + ranks[0] / 180;
+}
