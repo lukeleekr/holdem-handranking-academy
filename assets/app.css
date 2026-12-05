@@ -680,3 +680,13 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
 @media (max-width: 390px) {
   .heads-up-chip { inset-inline-start: auto; inset-inline-end: -7px; inset-block-start: -21px; }
 }
+
+.heads-up-history-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 9px 0;
+}
+.heads-up-history-stats div {
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+}
+.heads-up-history-stats dt { color: var(--ink-2); font-size: .75rem; }
+.heads-up-history-stats dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.heads-up-history-summary p { margin-bottom: 0; }
