@@ -1,6 +1,5 @@
-import { HeadsUp, cardLabel, handName } from './poker.js?v=20261205c';
-
-const NAMES = ['나', '봇'];
+import { HeadsUp, cardLabel } from './poker.js?v=20261205d';
+import { createHistory, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261205d';
 const SUIT_NAMES = { '♣': '클로버', '♦': '다이아몬드', '♥': '하트', '♠': '스페이드' };
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -32,29 +31,6 @@ function cardTile(card) {
   return tile;
 }
 
-function logEntry(entry) {
-  const name = NAMES[entry.seat];
-  const allIn = entry.allIn ? ' (올인)' : '';
-  switch (entry.type) {
-    case 'blind': return `${name} · ${entry.blind} ${entry.amount}칩`;
-    case 'street': return `${entry.street} · ${entry.cards.map(cardLabel).join(' ')}`;
-    case 'check': return `${name} · 체크`;
-    case 'fold': return `${name} · 폴드`;
-    case 'call': return `${name} · ${entry.amount}칩 콜${allIn}`;
-    case 'bet': return `${name} · ${entry.amount}칩 베팅${allIn}`;
-    case 'raise': return `${name} · 총 ${entry.amount}칩으로 레이즈${allIn}`;
-    case 'refund': return `${name} · 상대가 맞추지 않은 ${entry.amount}칩 반환`;
-  }
-}
-
-function resultText(result) {
-  const { winner, amount, scores } = result;
-  const outcome = winner === null ? `무승부 · 각 ${amount / 2}칩`
-    : `${winner === 0 ? '내 승리' : '봇 승리'} · ${amount}칩`;
-  if (!scores.length) return `${outcome} (${NAMES[1 - winner]} 폴드)`;
-  return `${outcome} · 나 ${handName(scores[0])} / 봇 ${handName(scores[1])}`;
-}
-
 export function mountHeadsUp(root) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
@@ -62,10 +38,55 @@ export function mountHeadsUp(root) {
   const wait = (duration, reduced) => new Promise(resolve =>
     setTimeout(resolve, motion.matches ? reduced : duration));
   let game = new HeadsUp();
+  let session = crypto.randomUUID();
+  let recordedResult;
+  const history = createHistory();
+  let historyRecords = [];
+  let latestDay;
   let busy = false;
   let presented, street, boardCount, shownPot, lastBotAction;
 
+  function showTurn(turn) {
+    els.table.dataset.turn = turn;
+    els['table-turn'].textContent = {
+      player: '내 차례', bot: '봇 차례', 'bot-action': '봇 차례',
+      dealing: '카드 공개 중', done: '핸드 종료'
+    }[turn];
+  }
+
+  async function refreshHistory() {
+    const { records, stored, temporary } = await history.read();
+    historyRecords = records;
+    const counts = new Map();
+    for (const { day } of records) counts.set(day, (counts.get(day) || 0) + 1);
+    const days = [...counts.keys()].sort().reverse();
+    const dates = els['history-date'];
+    const current = dates.value;
+    const selected = current !== latestDay && counts.has(current) ? current : days[0];
+    latestDay = days[0];
+    dates.replaceChildren(...(days.length
+      ? days.map(day => new Option(`${day} · ${counts.get(day)}핸드`, day))
+      : [new Option('저장된 날짜 없음', '')]));
+    dates.disabled = !days.length;
+    els['history-download'].disabled = dates.disabled;
+    if (selected) dates.value = selected;
+    const message = !stored
+      ? '이 브라우저에서 저장 공간을 사용할 수 없어요. 이번 접속의 기록은 TXT로 받을 수 있어요.'
+      : temporary
+        ? `${temporary}핸드는 임시 보관 중이에요. 앱을 닫기 전에 TXT로 받아두세요.`
+        : '끝낸 핸드를 한국시간 기준으로 이 브라우저에 저장해요.';
+    const status = els['history-status'];
+    if (status.textContent !== message) status.textContent = message;
+  }
+
+  function recordCompletedHand() {
+    if (!game.result || game.result === recordedResult) return;
+    recordedResult = game.result;
+    history.save(handRecord(game, session)).then(refreshHistory);
+  }
+
   function startPresentation() {
+    showTurn('dealing');
     presented = 0;
     boardCount = 0;
     shownPot = 0;
@@ -123,7 +144,7 @@ export function mountHeadsUp(root) {
 
       if (entry.type === 'street') {
         street = entry.street;
-        els.table.dataset.turn = 'dealing';
+        showTurn('dealing');
         els.street.textContent = `${game.number}번째 핸드 · ${street}`;
         for (const card of entry.cards) {
           const tile = cardTile(card);
@@ -135,7 +156,7 @@ export function mountHeadsUp(root) {
       } else if (entry.seat === 1 && ACTIONS[entry.type]) {
         showBotAction(entry);
         if (presented < game.log.length || game.result) {
-          els.table.dataset.turn = 'bot-action';
+          showTurn('bot-action');
           els.status.textContent = logEntry(entry);
           await wait(680, 530);
         }
@@ -147,17 +168,19 @@ export function mountHeadsUp(root) {
     busy = true;
     els.actions.hidden = true;
     els.next.hidden = true;
+    recordCompletedHand();
     while (true) {
       await showEvents();
       if (game.actor !== 1) break;
-      els.table.dataset.turn = 'bot';
+      showTurn('bot');
       els.status.textContent = '봇이 선택 중…';
       await wait(480, 350);
       game.actForBot();
+      recordCompletedHand();
     }
 
     if (game.result) {
-      els.table.dataset.turn = 'done';
+      showTurn('done');
       showBalances(game.stacks, game.result.amount);
       if (game.result.scores.length) {
         els['bot-cards'].replaceChildren(...game.hole[1].map(card => {
@@ -170,7 +193,7 @@ export function mountHeadsUp(root) {
       els.next.textContent = game.stacks.includes(0) ? '새 게임 · 각 100칩' : '다음 핸드';
       els.next.hidden = false;
     } else {
-      els.table.dataset.turn = 'player';
+      showTurn('player');
       const currentBotAction = lastBotAction?.street === street ? lastBotAction.entry : null;
       const options = game.legal();
       els.status.textContent = '내 차례';
@@ -236,11 +259,32 @@ export function mountHeadsUp(root) {
   });
   els.next.onclick = () => {
     if (busy || !game.result) return;
-    if (game.stacks.includes(0)) game = new HeadsUp();
-    else game.startHand();
+    if (game.stacks.includes(0)) {
+      game = new HeadsUp();
+      session = crypto.randomUUID();
+    } else {
+      game.startHand();
+    }
     startPresentation();
     els.status.focus({ preventScroll: true });
   };
 
+  els['history-download'].onclick = () => {
+    const day = els['history-date'].value;
+    const records = historyRecords.filter(record => record.day === day)
+      .sort((a, b) => a.finishedAt - b.finishedAt || a.id.localeCompare(b.id));
+    if (!records.length) return;
+    const file = new Blob(['\uFEFF', historyText(day, records)], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `holdem-${day}.txt`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  };
+  window.addEventListener('focus', refreshHistory);
+  refreshHistory();
   startPresentation();
 }

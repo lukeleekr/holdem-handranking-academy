@@ -650,3 +650,26 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
 @media (max-width: 365px) {
   .heads-up-last-action { padding-inline: 4px; min-inline-size: 63px; font-size: .72rem; }
 }
+
+.heads-up-pot { gap: 6px; flex-wrap: wrap; }
+.heads-up-table-turn {
+  padding: 2px 8px; border: 1px solid #7db49e; border-radius: 999px;
+  background: #173e32; color: #f5f9ed; font-size: .74rem; font-weight: 800; white-space: nowrap;
+}
+.heads-up-table[data-turn="player"] .heads-up-table-turn { background: #ffe2a0; color: #40270d; border-color: #ffe2a0; }
+.heads-up-table:is([data-turn="bot"], [data-turn="bot-action"]) .heads-up-table-turn {
+  background: #e9f5e6; color: #143c32; border-color: #bdd8bd;
+}
+.heads-up-history { margin-top: 12px; }
+.heads-up-history h2 { margin-bottom: 4px; }
+.heads-up-history p { margin: 0 0 9px; }
+.heads-up-history-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.heads-up-history-actions select {
+  flex: 1; min-width: 0; padding: 0 8px; min-height: 44px; border-radius: 10px;
+  border: 1px solid var(--line-2); background: var(--card);
+}
+.heads-up-history-actions .btn { min-height: 44px; padding-inline: 10px; }
+.heads-up-history-actions .btn:disabled { opacity: .55; cursor: default; }
+@media (max-width: 390px) {
+  .heads-up-chip { inset-inline-start: auto; inset-inline-end: -7px; inset-block-start: -21px; }
+}
