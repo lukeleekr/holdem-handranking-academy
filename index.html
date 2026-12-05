@@ -21,7 +21,7 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/app.css?v=20261205e">
+<link rel="stylesheet" href="./assets/app.css?v=20261205f">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -391,6 +391,14 @@
         </select>
         <button type="button" data-game="history-download" class="btn" disabled>TXT 다운로드</button>
       </div>
+      <div class="heads-up-history-summary" data-game="history-summary" hidden>
+        <dl class="heads-up-history-stats">
+          <div><dt>100칩 매치</dt><dd data-game="history-matches"></dd></div>
+          <div><dt>각 100칩 올인</dt><dd data-game="history-all-ins"></dd></div>
+          <div><dt>칩 손익</dt><dd data-game="history-chips"></dd></div>
+        </dl>
+        <p class="small muted">매치는 한쪽이 0칩이 됐을 때, 올인은 양쪽이 100칩씩 건 쇼다운을 기준으로 세요.</p>
+      </div>
     </section>
   </section>
 </main>
@@ -425,6 +433,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261205e"></script>
+<script type="module" src="./assets/app.js?v=20261205f"></script>
 </body>
 </html>

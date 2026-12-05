@@ -64,6 +64,7 @@ export function handName(score) {
     '플러시', '풀하우스', '포카드', '스트레이트 플러시'][category];
 }
 
+export const STARTING_STACK = 100;
 const SMALL_BLIND = 1;
 const BIG_BLIND = 2;
 const STREETS = ['프리플롭', '플롭', '턴', '리버'];
@@ -83,7 +84,7 @@ export class HeadsUp {
     this.random = random;
     this.number = 0;
     this.button = 1;
-    this.stacks = [100, 100];
+    this.stacks = [STARTING_STACK, STARTING_STACK];
     this.startHand();
   }
 

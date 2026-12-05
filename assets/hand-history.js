@@ -1,4 +1,4 @@
-import { cardLabel, handName } from './poker.js?v=20261205e';
+import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261205f';
 
 const NAMES = ['나', '봇'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
@@ -9,6 +9,8 @@ const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
 });
 const cardsText = cards => cards.map(cardLabel).join(' ');
 const position = (button, seat) => seat === button ? 'BTN/SB' : 'BB';
+const chipChange = chips => `${chips > 0 ? '+' : ''}${chips}칩`;
+const matchOutcome = (player, bot) => bot === 0 ? 'win' : player === 0 ? 'loss' : null;
 
 export function logEntry(entry) {
   const name = NAMES[entry.seat];
@@ -65,6 +67,12 @@ export function handRecord(game, session, finishedAt = Date.now()) {
   }
 
   const net = game.stacks[0] - game.startingStacks[0];
+  const { amount, scores, winner } = game.result;
+  const match = matchOutcome(...game.stacks);
+  let allIn = null;
+  if (scores.length > 0 && amount === STARTING_STACK * 2) {
+    allIn = winner === null ? 'tie' : winner === 0 ? 'win' : 'loss';
+  }
   const contributions = NAMES.map((name, seat) => {
     const refund = returned[seat];
     const note = refund ? ` (${paid[seat]}칩 납부, ${refund}칩 반환)` : '';
@@ -75,15 +83,55 @@ export function handRecord(game, session, finishedAt = Date.now()) {
     `최종 팟 기여분 ${contributions}`,
     game.result.scores.length ? `쇼다운 봇 카드 ${cardsText(game.hole[1])}` : '봇 카드 미공개',
     `결과 ${resultText(game.result)}`,
-    `종료 스택 ${showStack(game.stacks)} · 내 손익 ${net > 0 ? '+' : ''}${net}칩`
+    `종료 스택 ${showStack(game.stacks)} · 내 손익 ${chipChange(net)}`
   );
-  return { id, day: stamp.slice(0, 10), finishedAt, text: lines.join('\n') };
+  return { id, day: stamp.slice(0, 10), finishedAt, text: lines.join('\n'), stats: { net, match, allIn } };
+}
+
+function legacyStats(text) {
+  // Older saved hands contain the same figures in their final two lines.
+  const stacks = text.match(/^종료 스택 나 (\d+)칩 \(.+?\) · 봇 (\d+)칩 \(.+?\) · 내 손익 ([+-]?\d+)칩$/m);
+  const result = text.match(/^결과 (.+)$/m)?.[1] || '';
+  let allIn = null;
+  if (result.includes(' / 봇 ')) {
+    const [outcome, payout] = result.split(' · ', 2);
+    if (outcome === '무승부' && payout === `각 ${STARTING_STACK}칩`) {
+      allIn = 'tie';
+    } else if (payout === `${STARTING_STACK * 2}칩`) {
+      if (outcome === '내 승리') allIn = 'win';
+      if (outcome === '봇 승리') allIn = 'loss';
+    }
+  }
+  return {
+    net: stacks ? Number(stacks[3]) : 0,
+    match: stacks ? matchOutcome(Number(stacks[1]), Number(stacks[2])) : null,
+    allIn
+  };
+}
+
+export function dailySummary(records) {
+  let chips = 0;
+  const matches = { win: 0, loss: 0 };
+  const allIns = { win: 0, loss: 0, tie: 0 };
+  for (const record of records) {
+    const { net, match, allIn } = record.stats ?? legacyStats(record.text);
+    chips += net;
+    if (match) matches[match]++;
+    if (allIn) allIns[allIn]++;
+  }
+  return {
+    match: `${matches.win}승 ${matches.loss}패`,
+    allIn: `${allIns.win}승 ${allIns.loss}패${allIns.tie ? ` · ${allIns.tie}무승부` : ''}`,
+    chips: chipChange(chips)
+  };
 }
 
 export function historyText(day, records) {
+  const { match, allIn, chips } = dailySummary(records);
   return [
     '홀덤, 한 수씩 · 1대1 노리밋 텍사스 홀덤',
     `${day} (한국시간) · 블라인드 1/2칩 · ${records.length}핸드`,
+    `100칩 매치 ${match} · 각 100칩 올인 ${allIn} · 칩 손익 ${chips}`,
     ...records.map(record => record.text)
   ].join('\n\n') + '\n';
 }

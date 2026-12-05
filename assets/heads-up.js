@@ -1,5 +1,5 @@
-import { HeadsUp, cardLabel } from './poker.js?v=20261205e';
-import { createHistory, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261205e';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261205f';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261205f';
 const SUIT_NAMES = { '♣': '클로버', '♦': '다이아몬드', '♥': '하트', '♠': '스페이드' };
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -62,6 +62,7 @@ export function mountHeadsUp(root) {
     dates.disabled = !days.length;
     els['history-download'].disabled = dates.disabled;
     if (selected) dates.value = selected;
+    showDailyResults();
     const message = !stored
       ? '이 브라우저에서 저장 공간을 사용할 수 없어요. 이번 접속의 기록은 TXT로 받을 수 있어요.'
       : temporary
@@ -69,6 +70,20 @@ export function mountHeadsUp(root) {
         : '끝낸 핸드를 한국시간 기준으로 이 브라우저에 저장해요.';
     const status = els['history-status'];
     if (status.textContent !== message) status.textContent = message;
+  }
+
+  function selectedDayRecords() {
+    return historyRecords.filter(record => record.day === els['history-date'].value);
+  }
+
+  function showDailyResults() {
+    const records = selectedDayRecords();
+    els['history-summary'].hidden = !records.length;
+    if (!records.length) return;
+    const { match, allIn, chips } = dailySummary(records);
+    els['history-matches'].textContent = match;
+    els['history-all-ins'].textContent = allIn;
+    els['history-chips'].textContent = chips;
   }
 
   function recordCompletedHand() {
@@ -182,7 +197,7 @@ export function mountHeadsUp(root) {
         }));
       }
       els.status.textContent = resultText(game.result);
-      els.next.textContent = game.stacks.includes(0) ? '새 게임 · 각 100칩' : '다음 핸드';
+      els.next.textContent = game.stacks.includes(0) ? `새 게임 · 각 ${STARTING_STACK}칩` : '다음 핸드';
       els.next.hidden = false;
     } else {
       els.table.dataset.turn = 'player';
@@ -261,9 +276,10 @@ export function mountHeadsUp(root) {
     els.status.focus({ preventScroll: true });
   };
 
+  els['history-date'].addEventListener('change', showDailyResults);
   els['history-download'].onclick = () => {
     const day = els['history-date'].value;
-    const records = historyRecords.filter(record => record.day === day)
+    const records = selectedDayRecords()
       .sort((a, b) => a.finishedAt - b.finishedAt || a.id.localeCompare(b.id));
     if (!records.length) return;
     const file = new Blob(['\uFEFF', historyText(day, records)], { type: 'text/plain;charset=utf-8' });
