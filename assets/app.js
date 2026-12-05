@@ -1,7 +1,7 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
-import { best, cardLabel, parseCards } from './poker.js?v=20261206a';
-import { mountHeadsUp } from './heads-up.js?v=20261206a';
-import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261206a';
+import { best, cardLabel, parseCards } from './poker.js?v=20261206b';
+import { mountHeadsUp } from './heads-up.js?v=20261206b';
+import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261206b';
 
 (() => {
   'use strict';
@@ -255,7 +255,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261206a');
+    const res = await fetch('./data/book-data.json?v=20261206b');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
@@ -289,7 +289,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     $('#homeProgressPill').textContent = Math.round(ratio * 100) + '%';
     if (state.last) {
       const u = book.units.find(x => x.id === state.last);
-      $('#homeProgressText').textContent = u ? `마지막 위치 · ${u.display}` : `본편 ${done} / ${total} 위치`;
+      $('#homeProgressText').innerHTML = card(u ? `마지막 위치 · ${u.display}` : `본편 ${done} / ${total} 위치`);
       $('#homeResume').textContent = '이어 읽기 ›';
       $('#homeRead').textContent = '이어 읽기';
     } else {
@@ -348,7 +348,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     const chip = [];
     if (u.kind === 'worked' && state.mode === 'read') chip.push('<span class="pill gold">대표 예제</span>');
     else if (u.kind === 'worked') chip.push('<span class="pill felt">연습</span>');
-    if (u.label && u.kind === 'worked') chip.push(`<span class="pill">${esc(u.label)}</span>`);
+    if (u.label && u.kind === 'worked') chip.push(`<span class="pill">${card(u.label)}</span>`);
     if (u.matrix) chip.push('<span class="pill">169 매트릭스</span>');
     if (u.rankTable) chip.push('<span class="pill">족보표</span>');
     if (u.calculator) chip.push('<span class="pill">확률 계산기</span>');
@@ -549,10 +549,10 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
       });
       if (!entries.length) return;
       const open = currentUnit && currentUnit.section === sec.id;
-      html += `<details class="toc-sec" ${open ? 'open' : ''}><summary>${esc(sec.title)}<span class="cnt">${entries.length}</span></summary><ul>`;
+      html += `<details class="toc-sec" ${open ? 'open' : ''}><summary>${card(sec.title)}<span class="cnt">${entries.length}</span></summary><ul>`;
       entries.forEach(en => {
         const active = currentUnit && currentUnit.section === en.section && en.start <= state.pos[state.mode] && state.pos[state.mode] <= en.end;
-        html += `<li><button type="button" data-goto="${en.start}" ${active ? 'aria-current="true"' : ''}>${esc(en.series)}<span class="loc">${en.loc}</span></button></li>`;
+        html += `<li><button type="button" data-goto="${en.start}" ${active ? 'aria-current="true"' : ''}>${card(en.series)}<span class="loc">${en.loc}</span></button></li>`;
       });
       html += '</ul></details>';
     });
@@ -577,7 +577,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
       const u = book.units.find(x => x.id === id);
       if (!u) return '';
       const inList = list().findIndex(ui => book.units[ui].id === id);
-      return `<button class="result-item" type="button" data-bm="${esc(id)}"><b>★ ${esc(u.display)}</b><small>${esc(sectionName.get(u.section) || '')} · ${u.pages[0]}쪽</small></button>`;
+      return `<button class="result-item" type="button" data-bm="${esc(id)}"><b>★ ${card(u.display)}</b><small>${card(sectionName.get(u.section) || '')} · ${u.pages[0]}쪽</small></button>`;
     }).join('');
     box.querySelectorAll('[data-bm]').forEach(b => b.addEventListener('click', () => {
       const id = b.dataset.bm;
@@ -608,11 +608,12 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
       box.innerHTML = `<p class="bookmark-empty">‘${esc(q)}’와 맞는 위치가 없습니다.</p>`;
       return;
     }
+    const matchQuery = new RegExp('(' + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'giu');
     box.innerHTML = `<p class="small muted" style="margin:10px 0 4px">${hits.length}개 위치</p>` + hits.slice(0, 50).map(h => {
       const start = Math.max(0, h.at - 40), end = Math.min(h.hay.length, h.at + query.length + 70);
       const snippet = h.hay.slice(start, end).replace(/\s+/g, ' ');
-      const mark = esc(snippet).replace(new RegExp(esc(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), m => `<mark>${m}</mark>`);
-      return `<button class="result-item" type="button" data-hit="${h.i}"><b>${esc(h.u.display)}</b><small>${mark}</small></button>`;
+      const mark = snippet.split(matchQuery).map((part, i) => i % 2 ? `<mark>${card(part)}</mark>` : card(part)).join('');
+      return `<button class="result-item" type="button" data-hit="${h.i}"><b>${card(h.u.display)}</b><small>${mark}</small></button>`;
     }).join('');
     box.querySelectorAll('[data-hit]').forEach(b => b.addEventListener('click', () => {
       const unitIdx = Number(b.dataset.hit);

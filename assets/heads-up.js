@@ -1,6 +1,6 @@
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261206a';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261206a';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261206a';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261206b';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261206b';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261206b';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
