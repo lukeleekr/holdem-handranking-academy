@@ -222,7 +222,11 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     if (view === 'read') {
       showView('read');
       if (book) {
-        if (arg !== undefined && arg !== '') {
+        if (unitById.has(arg)) {
+          const index = unitById.get(arg);
+          state.mode = book.units[index].read ? 'read' : 'drill';
+          state.pos[state.mode] = list().indexOf(index);
+        } else if (arg !== undefined && arg !== '') {
           const n = Number(arg);
           if (Number.isInteger(n) && n >= 0 && n < list().length) state.pos[state.mode] = n;
         }
@@ -255,22 +259,18 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261206b');
+    const res = await fetch('./data/book-data.json?v=20261207a');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();
+    const sheet = book.units.find(u => u.mathSheet)?.mathSheet;
+    if (sheet) $('#cheatMath').innerHTML = mathSheetHTML(sheet);
     $('#homeReadCount').textContent = readList.length;
     $('#modeRead').textContent = `본편 ${readList.length}`;
     $('#modeDrill').textContent = `연습 ${book.exerciseCount}`;
     renderHome();
     if (location.hash.startsWith('#/read')) {
-      const m = location.hash.match(/^#\/read\/?(\d+)?/);
-      if (m && m[1] !== undefined) {
-        const n = Number(m[1]);
-        if (Number.isInteger(n) && n >= 0 && n < list().length) state.pos[state.mode] = n;
-      }
-      showView('read');
-      renderPage();
+      route();
     } else if (currentView === 'read') {
       // 해시 없이 이어 읽기로 들어온 경우: 데이터가 준비됐으니 마지막 위치를 그립니다.
       showView('read');
@@ -320,7 +320,17 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     save();
     $('#modeRead').setAttribute('aria-pressed', String(mode === 'read'));
     $('#modeDrill').setAttribute('aria-pressed', String(mode === 'drill'));
-    renderPage();
+    if (book) goto(state.pos[mode]);
+  }
+
+  function mathSheetHTML(sheet) {
+    const rows = sheet.rows.map(row => `<tr>
+      <th scope="row"><a class="linklike" href="#/read/${esc(row.unit)}">${esc(row.label)}</a></th>
+      <td><span>${esc(row.when)}</span><strong>${esc(row.calc)}</strong></td>
+    </tr>`).join('');
+    return `<table class="data math-sheet"><caption>${esc(sheet.title)}</caption>
+      <thead><tr><th scope="col">본문 바로가기</th><th scope="col">언제 · 어떻게 계산하나</th></tr></thead>
+      <tbody>${rows}</tbody></table><p class="small sheet-note">${esc(sheet.note)}</p>`;
   }
 
   function pageHTML(u) {
@@ -356,6 +366,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     bits.push(`<h1>${card(u.display)}</h1>`);
     if (chip.length) bits.push(`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${chip.join('')}</div>`);
     if (u.lead) bits.push(`<p class="lead">${card(u.lead)}</p>`);
+    if (u.mathSheet) bits.push(mathSheetHTML(u.mathSheet));
     if (state.mode === 'read' && u.kind === 'worked') {
       bits.push(`<p class="small muted" style="margin:-2px 0 14px">연습문제 535문항 가운데 이 유형의 대표 1개만 본편에 넣었습니다. 나머지는 <button type="button" class="linklike" data-mode="drill">연습·드릴</button>에서 풀 수 있습니다.</p>`);
     }
@@ -378,11 +389,12 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
 
     if (u.matrix) bits.push('<div id="readerMatrixFilters" class="matrix-filters" aria-label="암기 그룹 강조"></div><div id="readerMatrix" class="table-wrap"></div><div id="readerMatrixDetail" class="range-read" aria-live="polite"></div>');
 
-    if (u.exercise) {
-      const sol = u.solution || '';
+    const question = u.selfCheck?.question || u.exercise?.question;
+    if (question) {
+      const sol = u.selfCheck?.solution.join('\n\n') || u.solution || '';
       bits.push(`<div class="exercise">
-        <div class="ex-head">연습 문제</div>
-        <div class="ex-q">${card(u.exercise.question)}</div>
+        <div class="ex-head">${u.selfCheck ? '직접 계산하기' : '연습 문제'}</div>
+        <div class="ex-q">${card(question)}</div>
         <div class="ex-actions"><button class="btn small" type="button" id="revealBtn" aria-expanded="false">정답 보기</button></div>
         <div class="solution" id="solutionBox" hidden>${sol ? `<span class="sol-label">풀이</span>${card(sol)}` : '<span class="muted">이 위치에는 풀이가 따로 없습니다. 앞의 계산 순서를 따라 직접 검산해 보세요.</span>'}</div>
       </div>`);
@@ -390,6 +402,14 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
 
     if (u.takeaway) {
       bits.push(`<div class="takeaway"><b>정리</b><span>${card(u.takeaway)}</span></div>`);
+    }
+
+    if (u.relatedUnits?.length) {
+      const links = u.relatedUnits.map(id => {
+        const target = book.units[unitById.get(id)];
+        return `<li><a class="linklike" href="#/read/${esc(id)}">${card(target.display)} · 위치 ${target.pages[0]}</a></li>`;
+      });
+      bits.push(`<nav class="reader-related" aria-label="함께 읽기"><h2>함께 읽기</h2><ul>${links.join('')}</ul></nav>`);
     }
 
     if (u.sharedNotes?.length) {
@@ -599,7 +619,11 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     if (!query) { box.hidden = true; box.innerHTML = ''; return; }
     const hits = [];
     book.units.forEach((u, i) => {
-      const hay = [u.display, u.lead, ...u.paragraphs, u.exercise?.question || '', u.solution || '', u.example?.text || '', ...u.terms.map(t => t.term + ' ' + t.definition)].join('\n');
+      const sheet = u.mathSheet;
+      const hay = [u.display, u.lead, ...u.paragraphs, u.exercise?.question, u.solution, u.example?.text,
+        u.selfCheck?.question, sheet?.title, sheet?.note,
+        ...(sheet?.rows || []).map(r => [r.label, r.when, r.calc].join(' ')),
+        ...u.terms.map(t => t.term + ' ' + t.definition)].join('\n');
       const at = hay.toLowerCase().indexOf(query);
       if (at >= 0) hits.push({ u, i, at, hay });
     });
@@ -788,7 +812,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     const equity = sizeFrac / (1 + 2 * sizeFrac);
     $('#sizeOut').innerHTML = `<p style="margin:0">팟 <b>${pot.toLocaleString()}</b> → 베팅 <b>${Math.round(bet).toLocaleString()}</b>
       <span class="muted small">(${esc(SIZES.find(s => Math.abs(s.f - sizeFrac) < 0.001)?.label || '직접')} = ${pct(sizeFrac, 0)} 팟)</span></p>
-      <p class="small muted" style="margin:6px 0 0">상대가 이 베팅을 받아 주려면 최소 <b>${pct(equity)}</b>의 승률이 필요합니다. 내가 이 베팅을 할 때 상대가 폴드해야 하는 비율은 <b>${pct(bet / (pot + bet))}</b>입니다.</p>`;
+      <p class="small muted" style="margin:6px 0 0">헤즈업에서 수수료와 추가 베팅이 없다면 상대의 콜에는 에퀴티 <b>${pct(equity)}</b>가 필요합니다. 내가 순수 블러프를 하고 콜을 받으면 항상 진다고 가정할 때, 손익분기에 필요한 상대 폴드 빈도는 <b>${pct(sizeFrac / (1 + sizeFrac))}</b>입니다.</p>`;
     $$('#sizeBtns button').forEach(b => b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.f) - sizeFrac) < 0.001)));
   }
   function mountSizing() {
@@ -802,7 +826,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   const MISTAKES = [
     { t: '림프 남발', w: '매번 1BB만 넣고 들어가면 팟은 작고 상대는 많아집니다. 좋은 패로도 팟을 키울 기회를 잃고, 약한 패로도 가격을 못 만듭니다.', f: '들어갈 패면 레이즈(2.2~2.5BB), 아니면 폴드. 림프는 예외적인 전략으로만.' },
     { t: '도미네이트 핸드 콜 (ATo·KJo)', w: 'AJo는 AK·AQ에게, KJo는 KQ·AK에게 지배당합니다. 같은 A·K가 맞아도 킥커에서 지고, 큰 팟에서 손실이 커집니다.', f: '앞자리에서 이 핸드는 폴드. 뒤자리에서도 레이즈로 주도권을 잡을 때만.' },
-    { t: '오즈 안 맞는 드로우 추격', w: '콜 금액 ÷ (팟 + 베팅 + 콜)보다 내 적중 확률이 낮으면 매번 조금씩 잃습니다. 한 번 맞춘 것처럼 보이는 착시가 다음 콜을 부릅니다.', f: '콜 전에 아웃 수 × 2(한 장) 또는 × 4(두 장)로 필요 승률과 비교. 임플라이드 오즈는 상대가 확실히 더 줄 때만.' },
+    { t: '오즈 안 맞는 드로우 추격', w: '플롭에서 한 번 콜한 뒤 턴에 또 베팅을 받을 수 있습니다. 리버까지의 적중 확률로 지금 콜의 값을 계산하면 드로우를 비싸게 살 수 있습니다.', f: '턴 한 장의 적중 확률은 아웃 수 × 2%로 어림합니다. 플롭 올인을 콜할 때는 상대 레인지에 대한 리버까지의 에퀴티를 콜 가격과 비교하세요.' },
     { t: '리버 히어로 콜', w: '상대가 리버에서 크게 베팅하면 블러프보다 밸류가 많습니다. “이 정도면 블러프겠지”로 부르면 레인지 상위에 계속 부딪힙니다.', f: '필요 승률을 먼저 계산하고, 상대가 블러프로 그 금액을 낼 근거가 있는지 봅니다. 없으면 폴드.' },
     { t: '포지션 무시', w: '같은 KQ도 버튼에서는 강하고 UTG에서는 약합니다. 앞자리에서 넓게 열면 뒤에서 더 강한 패가 기다립니다.', f: '앞자리일수록 좁게, 버튼·블라인드일수록 넓게. 포지션은 무료 정보입니다.' }
   ];
@@ -857,7 +881,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     }
     $('#outsTable').innerHTML = rows + '</tbody>';
 
-    let p = '<thead><tr><th>상대 베팅</th><th>콜 금액 (팟 100)</th><th>필요 승률</th></tr></thead><tbody>';
+    let p = '<thead><tr><th>상대 베팅</th><th>콜 금액 (팟 100)</th><th>필요 에퀴티</th></tr></thead><tbody>';
     [['1/4 팟', 0.25], ['1/3 팟', 1 / 3], ['1/2 팟', 0.5], ['2/3 팟', 2 / 3], ['3/4 팟', 0.75], ['팟', 1], ['1.5배 팟', 1.5], ['2배 팟', 2]].forEach(([label, f]) => {
       p += `<tr><td>${label}</td><td>${Math.round(f * 100)}</td><td><b>${pct(f / (1 + 2 * f))}</b></td></tr>`;
     });
@@ -879,7 +903,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   const QUIZ = [
     { q: '플롭에서 아웃이 9장이다. 턴 한 장으로 맞힐 확률은?', a: '약 19%', opts: ['약 9%', '약 19%', '약 36%', '약 47%'], why: '9 ÷ 47 ≈ 19.1%. 2배 법칙(18%)과 거의 같습니다.' },
     { q: '아웃 12장으로 플롭부터 리버까지 두 장을 본다. 4배 법칙 근사값은?', a: '48%', opts: ['24%', '36%', '48%', '60%'], why: '12 × 4 = 48%. 정확한 값은 45.0%로, 아웃이 많을수록 근사값이 조금 큽니다.' },
-    { q: '팟 100에 상대가 50을 베팅했다. 콜에 필요한 최소 승률은?', a: '25%', opts: ['20%', '25%', '33%', '50%'], why: '50 ÷ (100 + 50 + 50) = 25%. 콜 금액을 최종 팟으로 나눕니다.' },
+    { q: '헤즈업에서 팟 100에 상대가 50을 올인했다. 수수료가 없으면 콜에 필요한 최소 에퀴티는?', a: '25%', opts: ['20%', '25%', '33%', '50%'], why: '50 ÷ (100 + 50 + 50) = 25%. 콜 금액을 최종 팟으로 나눕니다.' },
     { q: '6인 테이블, 프리플롭에서 가장 먼저 행동하는 자리는?', a: 'UTG', opts: ['BTN', 'SB', 'UTG', 'BB'], why: '빅블라인드 왼쪽 UTG가 첫 행동입니다. 버튼은 프리플롭에서 4번째, 포스트플롭에서 마지막입니다.' },
     { q: '버튼에서 표준 프리플롭 오픈 크기는?', a: '2.2 ~ 2.5BB', opts: ['1BB 림프', '2.2 ~ 2.5BB', '4 ~ 5BB', '올인'], why: '요즘 표준은 2.2~2.5BB. 포지션이 앞설수록 작게, 블라인드가 있으면 조금 크게 갑니다.' },
     { q: '마른 보드(A♠ 7♦ 2♣ 레인보우)에서 C-bet 크기는?', a: '1/3 팟', opts: ['1/4 팟 이하', '1/3 팟', '팟', '2배 팟'], why: '마른 보드는 상대가 맞히기 어려워 작게 자주 베팅합니다. 젖은 보드라면 1/2~2/3 팟.' },

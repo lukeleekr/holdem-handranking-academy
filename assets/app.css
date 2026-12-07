@@ -486,6 +486,27 @@ body[data-view="read"] .pager { display: block; }
 mark { background: var(--butter); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* cheat sheet */
+#cheatTitle { margin-top: 1rem; }
+table.math-sheet { table-layout: fixed; margin: .6rem 0 .35rem; line-height: 1.35; }
+.math-sheet caption { text-align: left; margin: 0 0 .5rem; font-size: 1.1rem; font-weight: 750; }
+.math-sheet th:first-child { width: 30%; }
+.math-sheet tbody th { background: var(--card); font-size: .85rem; }
+.math-sheet td { background: var(--card); }
+.math-sheet td span, .math-sheet td strong { display: block; }
+.math-sheet td span { color: var(--muted); font-size: .8rem; }
+.sheet-note { margin: .4rem 0 1rem; color: var(--ink-2); }
+@media (max-width: 399px) {
+  table.math-sheet th, table.math-sheet td { padding: 4px 6px; }
+}
+@media (max-width: 359px) {
+  #cheatTitle { margin: .4rem 0 .2rem; font-size: 1.35rem; }
+  table.math-sheet { margin-top: .2rem; }
+  table.math-sheet th, table.math-sheet td { padding: 3px 5px; }
+  .sheet-note { line-height: 1.4; }
+}
+.reader-related { margin-top: 1rem; }
+.reader-related h2 { font-size: .95rem; }
+.reader-related ul { margin: 0; padding-left: 1.2rem; font-size: .88rem; }
 .rank-list { display: grid; gap: 7px; counter-reset: r; }
 .rank-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 .rank-row .no { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: var(--felt); color: #fff; display: grid; place-items: center; font-size: .74rem; font-weight: 800; }

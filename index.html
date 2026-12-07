@@ -22,7 +22,7 @@
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
 <link rel="stylesheet" href="./assets/card-suits.css?v=20261206b">
-<link rel="stylesheet" href="./assets/app.css?v=20261206b">
+<link rel="stylesheet" href="./assets/app.css?v=20261207a">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -274,9 +274,8 @@
 
   <!-- ═════════════════ 치트시트 ═════════════════ -->
   <section id="view-cheat" class="view wrap" hidden aria-labelledby="cheatTitle">
-    <p class="eyebrow" style="margin-top:18px">One-page Sheet</p>
     <h1 id="cheatTitle">1장 치트시트</h1>
-    <p class="lead">테이블에서 바로 꺼내 보는 숫자들. 외우지 말고, 몇 번 보고 손에 붙이세요.</p>
+    <div id="cheatMath"></div>
 
     <div class="section-head"><h2>족보 10단계</h2><span class="pill">강한 순서</span></div>
     <div class="rank-list" id="rankList"></div>
@@ -284,15 +283,15 @@
     <div class="section-head"><h2>2와 4의 법칙</h2></div>
     <div class="cheat-two">
       <div class="card">
-        <p style="margin-top:0"><b>턴에서 한 장 더 볼 때</b> → 아웃 수 × 2 ≈ 승률(%)</p>
-        <p><b>플롭에서 두 장 더 볼 때</b> → 아웃 수 × 4 ≈ 승률(%)</p>
-        <div class="formula">정확한 값<br>한 장: 1 − (안 맞을 확률)<br>두 장: 1 − C(47−o, 2) / C(47, 2)</div>
+        <p style="margin-top:0"><b>다음 한 장의 적중 확률</b> ≈ 아웃 수 × 2%</p>
+        <p><b>플롭에서 두 장 중 한 번이라도 맞을 확률</b> ≈ 아웃 수 × 4%</p>
+        <div class="formula">목표 카드가 o장일 때<br>플롭 → 턴은 o/47, 턴 → 리버는 o/46<br>플롭 → 리버는 1 − C(47−o, 2) / C(47, 2)</div>
         <p class="small muted" style="margin-bottom:0">아웃이 많아질수록 4배 법칙은 실제보다 조금 크게 나옵니다. 9아웃은 근사 36% · 실제 35.0%.</p>
       </div>
       <div class="card">
-        <p style="margin-top:0"><b>콜 가격 → 필요 승률</b></p>
-        <div class="formula">필요 승률 = 콜 금액 ÷ (팟 + 상대 베팅 + 콜 금액)</div>
-        <p class="small muted">상대가 1/3 팟을 베팅하면 20%, 1/2 팟이면 25%, 팟이면 33.3%의 승률이 필요합니다. 아래 표를 외우면 계산이 빨라집니다.</p>
+        <p style="margin-top:0"><b>콜에 필요한 최소 에퀴티</b></p>
+        <div class="formula">필요 에퀴티 = 콜 금액 ÷ (베팅 전 팟 + 상대 베팅 + 콜 금액)</div>
+        <p class="small muted">상대가 1/3 팟을 베팅하면 20%, 1/2 팟이면 25%, 팟이면 33.3%의 에퀴티가 필요합니다. 표는 헤즈업에서 수수료와 추가 베팅이 없는 경우입니다.</p>
         <div class="table-wrap"><table class="data outs-table" id="potOddsTable"></table></div>
       </div>
     </div>
@@ -316,7 +315,7 @@
       <div style="margin-top:14px"><button class="btn small" type="button" id="quizReset">다시 풀기</button></div>
     </div>
 
-    <p class="foot">숫자는 표준 52장 덱, 노리밋 홀덤, 상대 카드를 모르는 상태의 계산입니다. 상대의 레인지가 좁으면 실제 승률은 더 낮아집니다.</p>
+    <p class="foot">아웃 확률표는 표준 52장 덱에서 내 패와 보드만 공개됐을 때의 값입니다. 쇼다운 에퀴티를 구할 때는 상대가 어떤 패로 베팅했는지 따로 추정합니다.</p>
   </section>
   <section id="view-play" class="view wrap heads-up" hidden aria-labelledby="headsUpTitle">
     <div class="heads-up-heading">
@@ -434,6 +433,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261206b"></script>
+<script type="module" src="./assets/app.js?v=20261207a"></script>
 </body>
 </html>
