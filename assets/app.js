@@ -1,7 +1,8 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
-import { best, cardLabel, parseCards } from './poker.js?v=20261213a';
-import { mountHeadsUp } from './heads-up.js?v=20261213a';
-import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261213a';
+import { best, cardLabel, parseCards } from './poker.js?v=20261214a';
+import { createTableSound } from './table-sound.js?v=20261214a';
+import { mountHeadsUp } from './heads-up.js?v=20261214a';
+import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261214a';
 
 (() => {
   'use strict';
@@ -196,12 +197,15 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     window.scrollTo(0, 0);
   }
 
+  const tableSound = createTableSound($('#view-play [data-game="sound"]'));
+  $$('a[href="#/play"]').forEach(link => link.addEventListener('click', tableSound.unlock));
+
   function route() {
     const hash = location.hash.replace(/^#\/?/, '');
     const [view, arg] = hash.split('/');
     if (view === 'play' || (!location.hash && state.lastView === 'play')) {
       showView('play');
-      setGameActive ??= mountHeadsUp($('#view-play'));
+      setGameActive ??= mountHeadsUp($('#view-play'), tableSound);
       return;
     }
     if (view === '' && hasProgress()) {
@@ -255,7 +259,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261213a');
+    const res = await fetch('./data/book-data.json?v=20261214a');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();

@@ -1,6 +1,7 @@
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261213a';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261213a';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261213a';
+import { actionCue } from './table-sound.js?v=20261214a';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214a';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214a';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214a';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -33,7 +34,7 @@ function cardTile(card) {
   return tile;
 }
 
-export function mountHeadsUp(root) {
+export function mountHeadsUp(root, sound) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,6 +111,10 @@ export function mountHeadsUp(root) {
 
   function startPresentation(animate = true) {
     els.table.dataset.turn = 'dealing';
+    if (animate && canPlay()) {
+      sound.stop();
+      sound.play('deal');
+    }
     presented = 0;
     boardCount = 0;
     shownPot = 0;
@@ -150,6 +155,7 @@ export function mountHeadsUp(root) {
   async function showEvents(animate) {
     while (presented < game.log.length) {
       const entry = game.log[presented++];
+      if (animate && canPlay()) sound.play(actionCue(entry));
       const item = document.createElement('li');
       item.innerHTML = coloredCards(logEntry(entry));
       els.log.append(item);
@@ -224,6 +230,10 @@ export function mountHeadsUp(root) {
         }));
       }
       els.status.textContent = resultText(game.result);
+      if (animate && canPlay()) {
+        const { winner } = game.result;
+        sound.play(winner === null ? 'split' : winner === 0 ? 'win' : 'loss');
+      }
       els.next.textContent = game.stacks.includes(0) ? `새 게임 · 각 ${STARTING_STACK}칩` : '다음 핸드';
       els.next.hidden = false;
     } else {
@@ -274,6 +284,7 @@ export function mountHeadsUp(root) {
 
   function playerAction(action, amount) {
     if (busy || game.actor !== 0 || !game.act(action, amount)) return;
+    sound.unlock();
     saveProgress();
     play();
     els.status.focus({ preventScroll: true });
@@ -294,6 +305,7 @@ export function mountHeadsUp(root) {
   });
   els.next.onclick = () => {
     if (busy || !game.result) return;
+    sound.unlock();
     if (game.stacks.includes(0)) {
       game = new HeadsUp();
       session = crypto.randomUUID();
@@ -331,6 +343,7 @@ export function mountHeadsUp(root) {
   startPresentation(!restored);
   return visible => {
     active = visible;
+    if (!visible) sound.stop();
     resumeBot();
   };
 }

@@ -560,6 +560,8 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
   gap: 0 12px; margin: 14px 0 10px;
 }
 .heads-up-heading h1 { margin: 0; }
+.heads-up-heading .btn { align-self: center; font-size: .85rem; padding: 0 12px; }
+.heads-up-heading .btn[aria-pressed="true"] { background: var(--felt); color: white; }
 .heads-up-table {
   --tile-width: clamp(35px, 10vw, 49px);
   display: grid; gap: 12px; justify-items: center;
