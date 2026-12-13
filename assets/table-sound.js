@@ -55,17 +55,44 @@ export function actionCue(entry) {
   return null;
 }
 
-export function createTableSound(button) {
+export function createTableSound(button, test, status) {
   const Audio = window.AudioContext || window.webkitAudioContext;
-  let enabled = true, context, nextTime = 0;
+  let enabled = true, context, nextTime = 0, previousType, timeout;
+  let failure = '', testing = false;
   const playing = new Set(), buffers = new Map();
   try { enabled = localStorage.getItem(KEY) !== 'off'; } catch {}
+
   function draw() {
     if (!button) return;
     button.disabled = !Audio;
-    button.textContent = !Audio ? '소리 미지원' : enabled ? '소리 켜짐' : '소리 꺼짐';
+    button.textContent = !Audio ? '소리 미지원' : enabled ? '효과음 끄기' : '효과음 켜기';
     button.setAttribute('aria-pressed', String(Boolean(Audio && enabled)));
+    if (test) test.disabled = !Audio || !enabled;
+    if (!status) return;
+    const ready = context?.state === 'running';
+    const message = !Audio || !enabled ? '' : failure ||
+      (!ready ? '소리 테스트를 누르거나 게임을 시작하면 효과음이 재생돼요.' :
+        testing ? '네 음이 들리지 않으면 제어 센터에서 음량과 오디오 출력 기기를 확인하세요.' : '');
+    status.hidden = !message;
+    status.textContent = message;
   }
+
+  // WebKit may otherwise treat Web Audio as ambient sound. Restore the
+  // previous session when the player leaves the table or mutes the game.
+  function mediaMode(on) {
+    try {
+      const session = window.navigator?.audioSession;
+      if (!session) return;
+      if (on) {
+        previousType ??= session.type;
+        if (session.type !== 'playback') session.type = 'playback';
+      } else if (previousType !== undefined) {
+        if (session.type === 'playback') session.type = previousType;
+        previousType = undefined;
+      }
+    } catch { /* Optional API. The context still works without it. */ }
+  }
+
   function stop() {
     for (const source of playing) {
       try { source.stop(); } catch {}
@@ -73,21 +100,68 @@ export function createTableSound(button) {
     playing.clear();
     nextTime = 0;
   }
-  // Called inside a user gesture, including the tap that opens the game.
-  function unlock() {
-    if (!enabled || !Audio) return;
+
+  function release() {
+    clearTimeout(timeout);
+    stop();
+    const old = context;
+    context = undefined;
+    buffers.clear();
+    if (old) {
+      old.onstatechange = null;
+      try { old.close().catch(() => {}); } catch {}
+    }
+    mediaMode(false);
+    testing = false;
+    failure = '';
+    draw();
+  }
+
+  function failed(ctx) {
+    if (ctx !== context) return;
+    release();
+    failure = '효과음을 시작하지 못했어요. 소리 테스트를 다시 눌러 주세요.';
+    draw();
+  }
+
+  // Create/resume and schedule the first sound in the tap handler itself.
+  function unlock(previewing = false) {
+    if (!enabled || !Audio || document.hidden) return;
+    if (context?.state === 'closed') release();
+    testing = previewing === true;
+    mediaMode(true);
+    failure = '';
     try {
       context ??= new Audio();
-      if (context.state !== 'running') context.resume().catch(() => {});
-    } catch { /* Audio is optional. */ }
+      const ctx = context;
+      ctx.onstatechange = () => {
+        if (ctx !== context) return;
+        if (ctx.state === 'running') clearTimeout(timeout);
+        else stop();
+        draw();
+      };
+      if (ctx.state !== 'running') {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => {
+          if (ctx.state !== 'running') failed(ctx);
+        }, 1500);
+        ctx.resume().then(() => {
+          if (ctx === context) draw();
+        }, () => failed(ctx));
+      }
+      draw();
+    } catch { failed(context); }
   }
+
   function play(name) {
     if (!enabled || !name || !context || document.hidden) return;
     try {
       if (!buffers.has(name)) {
         const data = renderCue(name, context.sampleRate);
         const buf = context.createBuffer(1, data.length, context.sampleRate);
-        buf.getChannelData(0).set(data);
+        const channel = buf.getChannelData(0);
+        // Boost quiet cues on phone speakers and soft-limit the peaks.
+        for (let i = 0; i < data.length; i++) channel[i] = Math.tanh(data[i] * 2);
         buffers.set(name, buf);
       }
       const source = context.createBufferSource();
@@ -98,16 +172,32 @@ export function createTableSound(button) {
       source.start(time);
       playing.add(source);
       nextTime = time + Math.min(source.buffer.duration, .16);
-    } catch { /* Never interrupt a hand for a failed sound. */ }
+    } catch { failed(context); }
   }
+
+  function preview() {
+    // A fresh context also recovers an apparently running but stalled engine.
+    release();
+    unlock(true);
+    play('win');
+  }
+  if (test) test.onclick = preview;
   if (button) button.onclick = () => {
     enabled = !enabled;
     try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch {}
-    draw();
-    if (enabled) { unlock(); play('chips'); } else stop();
+    if (enabled) preview();
+    else release();
   };
   draw();
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-  window.addEventListener('pagehide', stop);
-  return { unlock, play, stop };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stop();
+      clearTimeout(timeout);
+      mediaMode(false);
+    } else if (context) {
+      unlock();
+    }
+  });
+  window.addEventListener('pagehide', release);
+  return { unlock, play, stop, release };
 }

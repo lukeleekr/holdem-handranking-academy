@@ -560,7 +560,9 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
   gap: 0 12px; margin: 14px 0 10px;
 }
 .heads-up-heading h1 { margin: 0; }
-.heads-up-heading .btn { align-self: center; font-size: .85rem; padding: 0 12px; }
+.table-sound { display: flex; align-self: center; gap: 6px; }
+.heads-up-heading .btn { min-height: 44px; font-size: .82rem; padding: 0 9px; }
+.sound-status { margin: 0 0 10px; word-break: keep-all; }
 .heads-up-heading .btn[aria-pressed="true"] { background: var(--felt); color: white; }
 .heads-up-table {
   --tile-width: clamp(35px, 10vw, 49px);

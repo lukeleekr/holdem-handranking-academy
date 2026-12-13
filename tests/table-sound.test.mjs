@@ -55,3 +55,91 @@ test('mute stops queued sounds, persists, and prevents a new context until enabl
   restored.play('win');
   assert.equal(starts.length,3);
 });
+
+function phone() {
+  const audioSession = {type:'auto'};
+  const calls = [], contexts = [], listeners = {};
+  const testButton = {}, status = {}, button = {setAttribute(){}};
+  class Context {
+    constructor() {
+      calls.push('init:' + audioSession.type);
+      contexts.push(this);
+    }
+    state='suspended'; currentTime=0; sampleRate=48000;
+    resume() {
+      calls.push('resume:' + this.state);
+      this.state='running';
+      this.onstatechange?.();
+      return Promise.resolve();
+    }
+    close(){ this.state='closed'; return Promise.resolve(); }
+    createBuffer(_,n,r){return {duration:n/r,getChannelData:()=>new Float32Array(n)}}
+    createBufferSource(){
+      return {connect(){},start(){calls.push('play')},stop(){calls.push('stop')}};
+    }
+  }
+  globalThis.window={navigator:{audioSession}, webkitAudioContext:Context,
+    addEventListener:(event,fn)=>{listeners[event]=fn}};
+  globalThis.document={hidden:false,addEventListener:(event,fn)=>{listeners[event]=fn}};
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,
+    value:{getItem(){return null}, setItem(){}}});
+  const sound=createTableSound(button,testButton,status);
+  return {sound, button, testButton, status, audioSession, contexts, calls, listeners, Context};
+}
+
+test('direct entry waits for tap and preview uses media mode in the same gesture', () => {
+  const {testButton, status, calls, contexts, button, audioSession} = phone();
+  assert.deepEqual(calls,[]);
+  assert.match(status.textContent,/소리 테스트/);
+  testButton.onclick();
+  assert.deepEqual(calls,['init:playback','resume:suspended','play']);
+  assert.match(status.textContent,/네 음/);
+  testButton.onclick();
+  assert.equal(contexts[0].state,'closed');
+  assert.equal(contexts.length,2);
+  button.onclick();
+  assert.equal(audioSession.type,'auto');
+  assert.equal(testButton.disabled,true);
+  assert.equal(contexts[1].state,'closed');
+});
+
+test('iOS interruption stops old cues, resumes, and releases on exit', () => {
+  const {sound, contexts, calls, listeners, audioSession} = phone();
+  sound.unlock();
+  sound.play('chips');
+  document.hidden=true;
+  listeners.visibilitychange();
+  assert.equal(calls.at(-1),'stop');
+  assert.equal(audioSession.type,'auto');
+  contexts[0].state='interrupted';
+  document.hidden=false;
+  listeners.visibilitychange();
+  assert.equal(calls.at(-1),'resume:interrupted');
+  assert.equal(audioSession.type,'playback');
+  sound.release();
+  assert.equal(audioSession.type,'auto');
+  assert.equal(contexts[0].state,'closed');
+});
+
+test('a rejected resume shows a retry and a stale rejection cannot break another attempt', async () => {
+  const {testButton,status,Context,contexts} = phone();
+  const resume=Context.prototype.resume;
+  Context.prototype.resume=()=>Promise.reject(new Error('blocked'));
+  testButton.onclick();
+  await Promise.resolve();
+  assert.match(status.textContent,/시작하지 못했어요/);
+  testButton.onclick();
+  Context.prototype.resume=resume;
+  testButton.onclick();
+  await Promise.resolve();
+  assert.equal(contexts.at(-1).state,'running');
+  assert.match(status.textContent,/네 음/);
+});
+
+test('missing session API leaves standard audio available', () => {
+  const {sound,calls}=phone();
+  delete window.navigator.audioSession;
+  sound.unlock();
+  sound.play('flop');
+  assert.equal(calls.at(-1),'play');
+});

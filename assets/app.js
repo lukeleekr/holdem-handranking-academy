@@ -1,8 +1,8 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
-import { best, cardLabel, parseCards } from './poker.js?v=20261214a';
-import { createTableSound } from './table-sound.js?v=20261214a';
-import { mountHeadsUp } from './heads-up.js?v=20261214a';
-import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261214a';
+import { best, cardLabel, parseCards } from './poker.js?v=20261214b';
+import { createTableSound } from './table-sound.js?v=20261214b';
+import { mountHeadsUp } from './heads-up.js?v=20261214b';
+import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261214b';
 
 (() => {
   'use strict';
@@ -197,7 +197,11 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
     window.scrollTo(0, 0);
   }
 
-  const tableSound = createTableSound($('#view-play [data-game="sound"]'));
+  const tableSound = createTableSound(
+    $('#view-play [data-game="sound"]'),
+    $('#view-play [data-game="sound-test"]'),
+    $('#view-play [data-game="sound-status"]')
+  );
   $$('a[href="#/play"]').forEach(link => link.addEventListener('click', tableSound.unlock));
 
   function route() {
@@ -259,7 +263,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261214a');
+    const res = await fetch('./data/book-data.json?v=20261214b');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();

@@ -1,7 +1,7 @@
-import { actionCue } from './table-sound.js?v=20261214a';
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214a';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214a';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214a';
+import { actionCue } from './table-sound.js?v=20261214b';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214b';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214b';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214b';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -343,7 +343,7 @@ export function mountHeadsUp(root, sound) {
   startPresentation(!restored);
   return visible => {
     active = visible;
-    if (!visible) sound.stop();
+    if (!visible) sound.release();
     resumeBot();
   };
 }
