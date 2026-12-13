@@ -1,7 +1,7 @@
-import { actionCue } from './table-sound.js?v=20261214b';
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214b';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214b';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214b';
+import { actionCue } from './table-sound.js?v=20261214c';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214c';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214c';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214c';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -155,6 +155,9 @@ export function mountHeadsUp(root, sound) {
   async function showEvents(animate) {
     while (presented < game.log.length) {
       const entry = game.log[presented++];
+      if (animate && entry.type === 'street' && game.log[presented - 2]?.seat === 0) {
+        await wait(game.log[presented - 2].allIn ? 340 : 165, 100);
+      }
       if (animate && canPlay()) sound.play(actionCue(entry));
       const item = document.createElement('li');
       item.innerHTML = coloredCards(logEntry(entry));
@@ -175,13 +178,16 @@ export function mountHeadsUp(root, sound) {
         street = entry.street;
         els.table.dataset.turn = 'dealing';
         els.street.textContent = `${game.number}번째 핸드 · ${street}`;
-        for (const card of entry.cards) {
+        for (const [index, card] of entry.cards.entries()) {
           const tile = cardTile(card);
-          if (animate) tile.classList.add('heads-up-card-deal');
+          if (animate && !motion.matches) {
+            tile.classList.add('heads-up-card-deal');
+            tile.style.animationDelay = (66 * index) + 'ms';
+          }
           els.board.children[boardCount++].replaceWith(tile);
         }
         els.status.textContent = `${street} 공개`;
-        if (animate) await wait(280, 135);
+        if (animate) await wait(entry.cards.length === 3 ? 390 : 260, 135);
       } else if (entry.seat === 1 && ACTIONS[entry.type]) {
         showBotAction(entry);
         if (animate && (presented < game.log.length || game.result)) {

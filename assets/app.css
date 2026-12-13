@@ -662,7 +662,8 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
   100% { opacity: 0; }
 }
 @keyframes heads-up-deal {
-  from { opacity: .25; transform: translateY(-6px) scale(.9); }
+  from { opacity: 0; transform: perspective(320px) rotateY(88deg) translateY(-5px); }
+  52% { opacity: 1; transform: perspective(320px) rotateY(0deg); }
   to { opacity: 1; transform: none; }
 }
 .heads-up-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }

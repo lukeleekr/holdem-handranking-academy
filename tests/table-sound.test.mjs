@@ -93,7 +93,7 @@ test('direct entry waits for tap and preview uses media mode in the same gesture
   assert.match(status.textContent,/소리 테스트/);
   testButton.onclick();
   assert.deepEqual(calls,['init:playback','resume:suspended','play']);
-  assert.match(status.textContent,/네 음/);
+  assert.match(status.textContent,/칩 → 플롭/);
   testButton.onclick();
   assert.equal(contexts[0].state,'closed');
   assert.equal(contexts.length,2);
@@ -133,7 +133,7 @@ test('a rejected resume shows a retry and a stale rejection cannot break another
   testButton.onclick();
   await Promise.resolve();
   assert.equal(contexts.at(-1).state,'running');
-  assert.match(status.textContent,/네 음/);
+  assert.match(status.textContent,/칩 → 플롭/);
 });
 
 test('missing session API leaves standard audio available', () => {
@@ -142,4 +142,26 @@ test('missing session API leaves standard audio available', () => {
   sound.unlock();
   sound.play('flop');
   assert.equal(calls.at(-1),'play');
+});
+
+test('real table samples cover every variation and reproduce the preview in order', async () => {
+  const {readFileSync}=await import('node:fs');
+  const {readFoley,mixTable}=await import('../assets/table-sound.js');
+  const pcm=readFoley(Uint8Array.from(readFileSync(new URL('../assets/table-foley.wav',import.meta.url))).buffer);
+  for(const name of ['chips','allIn','flop','card','fold','deal','win','loss','split','preview']){
+    for(let v=0;v<4;v++){
+      const y=mixTable(name,pcm,v);
+      const peak=y.reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+      assert.ok(peak>.18 && peak<1,name);
+      assert.ok(Math.abs(y.at(-1))<.001);
+    }
+  }
+  const preview=mixTable('preview',pcm);
+  for(const [cue,ms] of [['chips',0],['flop',470],['card',1040]]){
+    const y=mixTable(cue,pcm);
+    assert.deepEqual(preview.slice(ms*32,ms*32+y.length),y);
+  }
+  assert.notDeepEqual(mixTable('chips',pcm,1),mixTable('chips',pcm,0));
+  assert.ok(mixTable('flop',pcm).length > mixTable('card',pcm).length);
+  assert.ok(mixTable('allIn',pcm).length > mixTable('chips',pcm).length);
 });

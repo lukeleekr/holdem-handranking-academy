@@ -58,3 +58,15 @@ python3 -m http.server 8000
 4. `sw.js`의 `VERSION` (캐시 이름)
 
 본문만 고쳤다면 `data/book-data.json?v=` 값과 `VERSION`만 올려도 됩니다.
+
+## 게임 효과음
+
+[Kenney Vleugels의 Casino Audio 1.1](https://kenney.nl/assets/casino-audio) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))을 편집해 사용합니다. [원본 배포처](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips)에서 받은 소리를 다듬고 음량을 맞춘 뒤 32 kHz, 16비트 모노 WAV 한 파일에 200 ms씩 담았습니다.
+
+`assets/table-foley.wav`에 들어 있는 샘플 순서는 다음과 같습니다.
+
+- 0–9번은 chip-lay 1~3, chips-collide 1~4, chips-stack 1·2·6입니다.
+- 10–12번은 chips-handle 1과 chips-handle 5의 두 구간입니다.
+- 13–23번은 card-slide 1·2·5·6, card-place 1~4, card-shove 1·3, card-fan 1입니다.
+
+`assets/table-sound.js`가 상황별로 소리를 섞습니다. 체크는 합성음을 사용하며, 파일을 불러오지 못하면 나머지 동작도 합성음으로 재생합니다.
