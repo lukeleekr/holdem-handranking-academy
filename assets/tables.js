@@ -1,0 +1,269 @@
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214d';
+import {cardLabel,handName} from './poker.js?v=20261214d';
+import {cardTile,mountHeadsUp} from './heads-up.js?v=20261214d';
+import {createHistory} from './hand-history.js?v=20261214d';
+import {coloredCards} from './card-suits.js?v=20261214d';
+import {actionCue} from './table-sound.js?v=20261214d';
+
+const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
+const title=i=>i?'봇 '+i:'나';
+const signed=x=>(x>0?'+':'')+x;
+const cards=list=>list.map(cardLabel).join(' ');
+const pct=(x,n)=>n?Math.round(100*x/n)+'%':'–';
+const labels={SB:'SB',BB:'BB',check:'체크',fold:'폴드',call:'콜',bet:'베팅',raise:'레이즈',refund:'반환'};
+const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'medium'});
+const roomKey=g=>g.n+'-'+g.bb;
+
+function action(e){
+  if(!e) return '';
+  if(e.type==='street') return streets[e.street]+' · '+cards(e.cards);
+  const amount=e.type==='raise'?e.total:Math.abs(e.delta);
+  return labels[e.type]+(amount?' '+amount:'')+(e.allIn?' 올인':'');
+}
+function line(e){
+  if(e.type==='street') return action(e);
+  return title(e.seat)+' · '+action(e)+(e.type==='raise'?' (+'+e.delta+')':'')+' · 팟 '+e.pot;
+}
+function awards(g){
+  return g.result.pots.map(({amount,winners},j)=>
+    (j?'사이드 '+j:'메인')+' 팟 '+amount+'칩 → '+winners.map(i=>title(i)+
+      (g.result.showdown?' '+handName(g.result.scores[i]):'')).join(' · ')).join('\n');
+}
+function record(g){
+  const stamp=clock.format(g.finished);
+  const stats=handStats(g);
+  const text=[
+    '핸드 '+g.number+' · '+stamp+' KST · '+g.n+'인 '+g.bb+'BB · 블라인드 1/2칩',
+    ...g.ids.map(i=>title(i)+' '+g.position[i]+' · '+g.initial[i]+'칩'),
+    '내 카드 '+cards(g.hole[0]),'프리플롭',...g.log.map(line),
+    ...(g.result.showdown?g.live.map(i=>title(i)+' '+cards(g.hole[i])+' '+handName(g.result.scores[i])):[]),
+    awards(g),...g.ids.map(i=>title(i)+' · 기여 '+g.paid[i]+' · 수령 '+g.result.payouts[i]+' · 잔액 '+g.stacks[i]),
+    '내 손익 '+signed(stats.net)+'칩'
+  ].join('\n');
+  return {day:stamp.slice(0,10),id:g.session+'/'+g.number,room:roomKey(g),stats,text,finished:g.finished};
+}
+
+export function mountTables(root,sound){
+  const el=id=>root.querySelector('#'+id);
+  const count=el('cashCount'),depth=el('cashDepth'),day=el('cashDay');
+  const history=createHistory('holdem-cash-history-v1');
+  const controls=el('legacyRoom').querySelector('.heads-up-controls').cloneNode(true);
+  for(const attr of ['id','for','aria-describedby']){
+    controls.querySelectorAll('['+attr+']').forEach(x=>x.setAttribute(attr,x.getAttribute(attr).replace('headsUp','cash')));
+  }
+  el('cashControls').append(controls);
+  const ui=Object.fromEntries([...controls.querySelectorAll('[data-game]')].map(x=>[x.dataset.game,x]));
+  const presets=['half-pot','full-pot','max'];
+  let g,legacy,visible=true,timer,records=[],revision=0;
+  const onTable=()=>visible && !document.hidden && g;
+  function save(){
+    try {
+      localStorage.setItem(SAVE+roomKey(g),JSON.stringify(g));
+      el('cashNotice').textContent='';
+    } catch { el('cashNotice').textContent='이 핸드를 저장하지 못했어요. 화면을 닫으면 진행 상황이 사라질 수 있어요.'; }
+  }
+  function report(){
+    const rows=records.filter(r=>r.day===day.value);
+    const group=rows.map(r=>r.stats);
+    const total=group.reduce((a,r)=>a+r.net,0);
+    el('cashExport').disabled=!group.length;
+    day.disabled=!records.length;
+    el('cashInfo').textContent=g.n+'인 · '+g.bb+'BB · 한국시간 기준'+(rows.length?' · '+rows.length+'핸드 · '+signed(total)+'칩':' · 완료한 핸드가 없습니다.');
+    const table=el('cashReport');
+    table.replaceChildren();
+    if(!rows.length)return;
+    const tr=pos=>{
+      const a=group.filter(x=>pos==='전체'||x.position===pos);
+      const num=k=>a.filter(x=>x[k]).length;
+      const values=[pos,a.length,pct(num('won'),a.length),signed(a.reduce((v,x)=>v+x.net,0)),pct(num('vpip'),a.length),pct(num('pfr'),a.length),pct(num('three'),num('opportunity'))];
+      return '<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+    };
+    table.innerHTML='<table><thead><tr><th>자리</th><th>핸드</th><th>승률</th><th>손익</th><th>VPIP</th><th>PFR</th><th>3벳</th></tr></thead><tbody>'+
+      ['전체',...positions(g.n)].map(tr).join('')+'</tbody></table>';
+  }
+  async function refresh(){
+    const version=++revision;
+    const data=await history.read();
+    if(version!==revision || !g)return;
+    records=data.records.filter(r=>r.room===roomKey(g)).sort((a,b)=>a.finished-b.finished);
+    const dates=[...new Set(records.map(r=>r.day))].reverse();
+    day.replaceChildren(...(dates.length?dates.map(d=>new Option(d,d)):[new Option('기록 없음','')]));
+    report();
+    if(!data.stored || data.temporary) el('cashNotice').textContent='일부 복기 기록은 임시 보관 중입니다. 종료 전에 TXT로 저장하세요.';
+  }
+  day.onchange=report;
+  el('cashExport').onclick=()=>{
+    const rows=records.filter(r=>r.day===day.value);
+    if(!rows.length)return;
+    const link=document.createElement('a');
+    const text=rows.map(r=>r.text).join('\n\n');
+    link.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));
+    link.download='holdem-'+roomKey(g)+'-'+day.value+'.txt';
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  };
+  function seat(i){
+    const box=document.createElement('div');
+    const win=g.result?.payouts[i];
+    const show=g.result?.showdown && !g.folded[i];
+    box.className='cash-seat'+(!i?' cash-player':'')+(g.actor===i?' turn':'')+(g.folded[i]?' out':'')+(win?' paid':'');
+    const last=g.log.findLast(e=>e.seat===i && e.street===g.street && e.type!=='refund');
+    const label=g.folded[i]?'폴드':win?'수령 '+win:g.result?(show?handName(g.result.scores[i]):''):
+      !g.stacks[i]?'올인 '+g.paid[i]:g.actor===i?'● 차례'+(g.bets[i]?' · '+g.bets[i]:''):action(last)||'대기';
+    box.innerHTML='<strong>'+title(i)+' <span class="heads-up-position">'+g.position[i]+'</span></strong>';
+    if(!i){
+      const pair=document.createElement('div');
+      pair.className='heads-up-cards';
+      pair.append(...g.hole[i].map(cardTile));
+      box.append(pair);
+    } else if(show) {
+      const pair=document.createElement('div');
+      pair.className='shown';pair.innerHTML=coloredCards(cards(g.hole[i]));box.append(pair);
+    }
+    const chips=document.createElement('div');
+    if(i && !show && !g.folded[i]) chips.innerHTML='<span class="down"></span><span class="down"></span> ';
+    chips.append(g.stacks[i]+'칩');
+    const move=document.createElement('small');move.textContent=label;
+    box.append(chips,move);
+    return box;
+  }
+  function draw(reveal=0){
+    const top=g.n>=5?g.ids.slice(2,-1):g.ids.slice(1);
+    const bottom=g.n>=5?[1,0,g.n-1]:[0];
+    el('cashSeats').replaceChildren(...top.map(seat));
+    el('cashBottom').replaceChildren(...bottom.map(seat));
+    el('cashStreet').textContent='#'+g.number+' · '+streets[g.street];
+    el('cashPot').textContent='팟 '+(g.result?.amount??g.pot)+'칩';
+    const board=Array.from({length:5},(_,i)=>{
+      const card=cardTile(g.board[i]??null);
+      const j=i-g.board.length+reveal;
+      if(i<g.board.length && j>=0 && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+        card.classList.add('heads-up-card-deal');
+        card.style.animationDelay=j*66+'ms';
+      }
+      return card;
+    });
+    el('cashBoard').replaceChildren(...board);
+    el('cashLog').replaceChildren(...g.log.map(e=>{
+      const li=document.createElement('li');li.innerHTML=coloredCards(line(e));return li;
+    }));
+    ui.next.hidden=!g.result;
+    ui.actions.hidden=g.actor!==0;
+    if(g.result){
+      const net=handStats(g).net;
+      ui.status.textContent=awards(g)+'\n내 손익 '+signed(net)+'칩';
+      ui.next.textContent=g.stacks[0]?'다음 핸드':'다시 입장 · '+g.bb+'BB';
+      return;
+    }
+    const last=g.log.at(-1);
+    const info=last.type==='street'?streets[g.street]+' 공개':title(last.seat)+' '+action(last);
+    ui.status.textContent=info+(g.actor===null?'':g.actor?' · '+title(g.actor)+' 차례':' · 내 차례');
+    if(g.actor!==0)return;
+    const {price,toCall,min,max}=g.legal();
+    ui.fold.hidden=!toCall;
+    ui.match.textContent=toCall?'콜 '+toCall+'칩'+(toCall===g.stacks[0]?' · 올인':''):'체크';
+    ui.raise.hidden=min===null;
+    if(min===null)return;
+    Object.assign(ui.amount,{min,max,value:min});
+    ui['amount-label'].textContent=price?'이번 라운드에 낼 총액':'베팅 금액';
+    ui['raise-button'].textContent=price?'레이즈':'베팅';
+    ui.range.textContent=min+'~'+max+'칩';
+    const values=[price+Math.round((g.pot+toCall)/2),price+g.pot+toCall,max];
+    presets.forEach((key,i)=>{
+      ui[key].value=values[i];
+      ui[key].disabled=values[i]<min||values[i]>max;
+    });
+    preset();
+  }
+  function preset(key){
+    presets.forEach(k=>ui[k].setAttribute('aria-pressed',String(key===k)));
+  }
+  for(const key of presets)ui[key].onclick=()=>{ui.amount.value=ui[key].value;preset(key);};
+  ui.amount.oninput=()=>preset();
+
+  function schedule(){
+    clearTimeout(timer);
+    if(!onTable() || g.result || g.actor===0)return;
+    const last=g.log.at(-1);
+    const delay=last.type==='street'?560:last.allIn?680:g.actor===null?410:490;
+    timer=setTimeout(()=>{
+      if(!onTable())return;
+      if(g.actor===null)g.advance();else g.bot();
+      changed();
+    },delay);
+  }
+  function changed(){
+    const e=g.log.at(-1);
+    if(g.result){
+      g.finished=Date.now();
+      const net=handStats(g).net;
+      sound.play(net>0?'win':net<0?'loss':'split');
+      history.save(record(g)).then(refresh);
+    } else sound.play(actionCue(e));
+    save();
+    draw(!g.result && e.type==='street'?e.cards.length:0);
+    schedule();
+  }
+  function move(type){
+    if(!onTable() || g.actor!==0)return;
+    sound.unlock();
+    if(g.act(type,ui.amount.valueAsNumber)) changed();
+  }
+  ui.match.onclick=()=>move(g.legal()?.toCall?'call':'check');
+  ui.fold.onclick=()=>move('fold');
+  ui.raise.onsubmit=e=>{e.preventDefault();move('raise');};
+  ui.next.onclick=()=>{
+    if(!onTable()||!g.result)return;
+    sound.unlock();g.start();sound.stop();sound.play('deal');save();draw();schedule();
+  };
+
+  function select(fresh=false){
+    clearTimeout(timer);revision++;
+    sound.stop();
+    const old=count.value==='legacy';
+    el('legacyRoom').hidden=!old;
+    el('cashRoom').hidden=old;
+    depth.hidden=el('cashNew').hidden=old;
+    el('headsUpTitle').textContent=old?'1대1 홀덤':count.value+'인 홀덤';
+    try { localStorage.setItem(PREF,JSON.stringify([count.value,depth.value])); } catch {}
+    if(old){
+      g=null;
+      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound);else legacy(true);
+      return;
+    }
+    legacy?.(false);
+    const n=Number(count.value),bb=Number(depth.value);
+    g=null;
+    if(!fresh){
+      try {
+        const loaded=Cash.restore(JSON.parse(localStorage.getItem(SAVE+n+'-'+bb)));
+        if(loaded?.n===n && loaded.bb===bb)g=loaded;
+      } catch {}
+    }
+    if(!g){
+      g=new Cash(n,bb);g.session=crypto.randomUUID();save();sound.play('deal');
+    } else if(g.result)history.save(record(g)).then(refresh);
+    records=[];day.replaceChildren();report();refresh();
+    draw();schedule();
+  }
+  count.onchange=depth.onchange=()=>{select();sound.unlock();};
+  el('cashNew').onclick=()=>{
+    if(confirm('현재 테이블의 스택과 진행 중인 핸드를 초기화할까요? 완료한 복기 기록은 남습니다.')){
+      select(true);sound.unlock();
+    }
+  };
+  try {
+    const [n,bb]=JSON.parse(localStorage.getItem(PREF))||[];
+    if(['legacy','2','3','4','5','6'].includes(n) && sizes.includes(+bb)){
+      count.value=n;depth.value=bb;
+    }
+  } catch {}
+  document.addEventListener('visibilitychange',schedule);
+  select();
+  return active=>{
+    visible=active;
+    if(!g)legacy(active);
+    else if(!active)sound.release();
+    schedule();
+  };
+}

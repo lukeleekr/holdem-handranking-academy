@@ -12,7 +12,7 @@ export function readFoley(bytes) {
 }
 let bank, loading;
 if (typeof window !== 'undefined' && typeof fetch === 'function') {
-  loading = fetch(new URL('./table-foley.wav?v=20261214c', import.meta.url))
+  loading = fetch(new URL('./table-foley.wav?v=20261214d', import.meta.url))
     .then(response => response.arrayBuffer())
     .then(bytes => { bank = readFoley(bytes); })
     .catch(() => { bank = null; })

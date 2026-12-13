@@ -1,4 +1,4 @@
-import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261214c';
+import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261214d';
 
 const NAMES = ['나', '봇'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
@@ -136,9 +136,9 @@ export function historyText(day, records) {
   ].join('\n\n') + '\n';
 }
 
-function openHistory() {
+function openHistory(databaseName) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('holdem-practice-history', 1);
+    const request = indexedDB.open(databaseName, 1);
     request.onupgradeneeded = () => request.result.createObjectStore('hands', { keyPath: 'id' });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -159,8 +159,8 @@ function historyRequest(db, mode, operation) {
   });
 }
 
-export function createHistory() {
-  const database = openHistory().catch(() => null);
+export function createHistory(databaseName = 'holdem-practice-history') {
+  const database = openHistory(databaseName).catch(() => null);
   const pending = new Map();
 
   return {

@@ -1,12 +1,12 @@
-import { actionCue } from './table-sound.js?v=20261214c';
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214c';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214c';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214c';
+import { actionCue } from './table-sound.js?v=20261214d';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214d';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214d';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214d';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
 
-function cardTile(card) {
+export function cardTile(card) {
   const tile = document.createElement('span');
   tile.className = 'heads-up-card';
   if (card === null) {

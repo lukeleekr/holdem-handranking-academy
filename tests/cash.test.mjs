@@ -1,0 +1,112 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Cash,settle,handStats} from '../assets/cash.js';
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function seeded(seed){
+  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+}
+test('six seats, button rotation, blind option and postflop order',()=>{
+  const g=new Cash();
+  assert.deepEqual(g.position,['BTN','SB','BB','UTG','HJ','CO']);
+  assert.deepEqual(g.pending,[3,4,5,0,1,2]);
+  for(let i=0;i<5;i++)assert.ok(g.act('call'));
+  assert.equal(g.actor,2);
+  assert.ok(g.act('check'));
+  g.advance();
+  assert.equal(g.actor,1);
+  assert.equal(g.board.length,3);
+  assert.equal(g.deck.length,36);
+  assert.ok(g.act('raise',8));
+  while(g.actor!==null)g.act('fold');
+  g.advance();
+  assert.deepEqual(g.stacks,[198,210,198,198,198,198]);
+  assert.equal(g.result.amount,12);
+  assert.equal(g.result.showdown,false);
+  g.start();assert.equal(g.position[0],'CO');
+});
+test('heads-up button acts first before flop only',()=>{
+  const g=new Cash(2,50);
+  assert.equal(g.actor,0);
+  assert.equal(g.stacks[0],99);
+  g.act('call');g.act('check');g.advance();
+  assert.equal(g.actor,1);
+});
+test('short all-in does not reopen action unless cumulative increase is full',()=>{
+  for(const amount of [14,18]){
+    const g=new Cash(4);
+    g.stacks[1]=11;
+    g.stacks[2]=amount-2;
+    g.act('raise',10);g.act('call');
+    assert.equal(g.act('raise',11),false);
+    assert.ok(g.act('raise',12));
+    assert.ok(g.act('raise',amount));
+    assert.equal(g.actor,3);
+    assert.equal(g.legal().min,amount===14?null:26);
+  }
+});
+test('multiple all-ins, uncalled excess, three tiers and burn cards',()=>{
+  const g=new Cash(4);
+  g.stacks=[50,199,98,20];
+  g.initial=[50,200,100,20];
+  for(const target of [20,50,200])assert.ok(g.act('raise',target));
+  assert.equal(g.legal().min,null);assert.ok(g.act('call'));assert.equal(g.actor,null);
+  while(!g.result)g.advance();
+  assert.equal(g.board.length,5);
+  assert.deepEqual(g.paid,[50,100,100,20]);
+  assert.deepEqual(g.result.pots.map(p=>p.amount),[80,90,100]);
+  assert.equal(sum(g.stacks),370);
+  assert.equal(g.deck.length,36);
+});
+test('folded money, split main, side winner and odd chip left of button',()=>{
+  const {payouts,pots}=settle([20,70,70,17],[90,90,80,null],0);
+  assert.deepEqual(payouts,[38,139,0,0]);
+  assert.equal(pots.length,2);
+  assert.deepEqual(settle([20,50,100,100],[100,90,50,10],3).payouts,[80,90,100,0]);
+});
+test('does not charge full BB when only a short BB and caller remain',()=>{
+  const g=new Cash(3);
+  g.stacks=[100,99,0];g.bets[2]=g.paid[2]=1;g.filter();
+  assert.equal(g.legal().toCall,2);
+  g.act('fold'); assert.equal(g.actor,null);
+  while(!g.result)g.advance();
+  assert.equal(g.result.amount,2);
+});
+test('three-bet statistics count opportunities, exclude blind walks',()=>{
+  const g=new Cash(3);
+  g.act('fold');g.act('fold');g.advance();g.start();
+  assert.equal(g.actor,1);
+  g.act('raise',6);g.act('fold');g.act('raise',18);g.act('fold');g.advance();
+  const s=handStats(g);
+  assert.ok(s.opportunity&&s.three&&s.vpip&&s.pfr&&s.won);
+  assert.equal(s.net,7);
+});
+test('1500 reproducible hands preserve chips and restore mid-hand at every size and stack',()=>{
+  const rnd=seeded(11);
+  for(const n of [2,3,4,5,6])for(const bb of [50,100,200]){
+    let g=new Cash(n,bb,rnd);
+    for(let hand=0;hand<100;hand++){
+      let steps=0;
+      while(!g.result){
+        assert.ok(++steps<200);
+        assert.equal(sum(g.stacks)+g.pot,sum(g.initial));
+        assert.ok(g.stacks.every(x=>x>=0));
+        if(steps===3){
+          const before=JSON.stringify(g);
+          g=Cash.restore(JSON.parse(before),rnd);
+          assert.equal(JSON.stringify(g),before);
+        }
+        if(g.actor===null)g.advance();
+        else if(g.actor)assert.ok(g.bot());
+        else{
+          const {toCall,min,max}=g.legal();
+          if(min!==null && rnd()<.22)assert.ok(g.act('raise',rnd()<.4?max:min));
+          else assert.ok(g.act(toCall?rnd()<.28?'fold':'call':'check'));
+        }
+      }
+      assert.equal(sum(g.stacks),sum(g.initial));
+      assert.equal(sum(g.result.payouts),sum(g.paid));
+      assert.equal(new Set([...g.hole.flat(),...g.board]).size,n*2+g.board.length);
+      assert.ok(g.start());
+    }
+  }
+});

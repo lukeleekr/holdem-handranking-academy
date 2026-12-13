@@ -281,7 +281,7 @@ export class HeadsUp {
   }
 }
 
-function botStrength(cards, board) {
+export function botStrength(cards, board) {
   const ranks = cards.map(card => (card >> 2) + 2).sort((a, b) => b - a);
   if (!board.length) {
     const [high, low] = ranks;
