@@ -64,6 +64,14 @@ export function handName(score) {
     '플러시', '풀하우스', '포카드', '스트레이트 플러시'][category];
 }
 
+// A fresh identifier for history keys, including LAN previews without randomUUID.
+export function newSession() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+}
+export const validSession = id => typeof id === 'string' &&
+  /^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(id);
+
 export const STARTING_STACK = 100;
 const SMALL_BLIND = 1;
 const BIG_BLIND = 2;
@@ -89,17 +97,19 @@ export class HeadsUp {
     this.number = 0;
     this.button = 1;
     this.stacks = [STARTING_STACK, STARTING_STACK];
+    this.profile = drawProfiles(1,random)[0];
     this.startHand();
   }
 
   snapshot() {
-    return Object.fromEntries(HAND_STATE.map(key => [key, this[key]]));
+    return { ...Object.fromEntries(HAND_STATE.map(key => [key, this[key]])), profile: this.profile };
   }
 
   static restore(saved, random = Math.random) {
     if (!saved || !HAND_STATE.every(key => Object.hasOwn(saved, key))) return null;
     const { number, button, actor, street, board, deck, hole, stacks, startingStacks, bets, pending, log, result } = saved;
-    if (!Number.isInteger(number) || number < 1 || ![0, 1].includes(button)
+    if (!Number.isSafeInteger(saved.lastRaise) || saved.lastRaise < BIG_BLIND
+        || !Number.isInteger(number) || number < 1 || ![0, 1].includes(button)
         || ![0, 1, null].includes(actor) || !Number.isInteger(street) || !STREETS[street]
         || ![board, deck, hole, stacks, startingStacks, bets, pending, log].every(Array.isArray)
         || board.length !== [0, 3, 4, 5][street] || hole.length !== 2
@@ -110,6 +120,7 @@ export class HeadsUp {
     const game = Object.create(HeadsUp.prototype);
     for (const key of HAND_STATE) game[key] = saved[key];
     game.random = random;
+    game.profile = restoreProfile(saved.profile,random);
     return game;
   }
 
@@ -263,22 +274,110 @@ export class HeadsUp {
 
   actForBot() {
     if (this.actor !== 1) return;
-    const { price, toCall, min, max } = this.legal();
-    const strength = botStrength(this.hole[1], this.board);
-    const roll = this.random();
-    if (toCall && strength + roll * 0.36 < 0.23 + toCall / (this.pot + toCall)) {
-      this.act('fold');
-      return;
-    }
-    const raiseChance = (strength > 0.7 ? 0.58 : 0.09) * (toCall ? 0.55 : 1);
-    if (min !== null && roll < raiseChance) {
-      const size = this.street ? Math.ceil(this.pot * 0.6) : BIG_BLIND * 2;
-      const effective = this.bets[0] + this.stacks[0];
-      this.act('increase', Math.min(max, Math.max(min, Math.min(effective, price + size))));
-      return;
-    }
-    this.act(toCall ? 'call' : 'check');
+    const [action, target] = botDecision({
+      seat:1, cards:this.hole[1], board:this.board, pot:this.pot, log:this.log,
+      opponents:1, position:this.button === 1 ? 'BTN/SB' : 'BB',
+      legal:this.legal(), profile:this.profile, random:this.random
+    });
+    return action === 'raise' ? this.act('increase',target) : this.act(action);
   }
+}
+
+// A table draws distinct styles. Each player mixes actions independently
+// on each decision, while their underlying tendencies persist between hands.
+const styles = [
+  // tight, aggression, bluff, size, steal, defend, c-bet, trap
+  [ .12, .46, .015, .44, .09, .01, .23, .17], // selective
+  [ .055,.75, .06,  .64, .42, .06, .62, .09], // tight aggressive
+  [-.055,.78, .14,  .73, .60, .11, .68, .15], // loose aggressive
+  [-.13, .16, .01,  .38, .04, .16, .09, .05], // calls widely
+  [-.09, .9,  .25,  .98, .74, .12, .78, .06], // pressure
+  [ .015,.48, .08,  .56, .19, .08, .18, .58], // check-raise
+  [ 0,   .56, .08,  .52, .35, .08, .44, .22]  // balanced
+];
+function traits([tight,agg,bluff,size,steal,defend,cbet,trap]) {
+  return {tight,agg,bluff,size,steal,defend,cbet,trap};
+}
+export function drawProfiles(count, random) {
+  const pool = styles.slice();
+  return Array.from({length:count}, () => {
+    const [row] = pool.splice(Math.floor(random()*pool.length), 1);
+    return traits(row.map((x,i) => i === 0 ? x+(random()-.5)*.05 : x*(.88+.24*random())));
+  });
+}
+
+// Preserve the four existing tendencies when loading a pre-update table.
+export function restoreProfile(saved, random) {
+  if (!saved || !['tight','agg','bluff','size'].every(k => Number.isFinite(saved[k]))) {
+    return drawProfiles(1,random)[0];
+  }
+  const distance = row => Math.abs(row[0]-saved.tight) + Math.abs(row[1]-saved.agg);
+  const closest = styles.reduce((a,b) => distance(a)<distance(b) ? a : b);
+  return {...traits(closest), ...saved};
+}
+
+// Only the acting seat's hand and public information enter the decision.
+export function botDecision({seat, cards, board, pot, log, opponents, position, legal, profile, random}) {
+  const {price,toCall,min,max} = legal;
+  const {tight,agg,bluff,size,steal,defend,cbet,trap} = profile;
+  const pre = board.length === 0;
+  const late = ['BTN','BTN/SB','CO'].includes(position);
+  const extra = opponents - 1;
+  const strength = botStrength(cards,board);
+  const pressure = toCall/(pot+toCall);
+  const boundary = log.findLastIndex(e => e.type === 'street');
+  const round = log.slice(boundary+1);
+  const raises = round.filter(e => e.type === 'bet' || e.type === 'raise');
+  const limps = round.filter(e => e.type === 'call').length;
+  const unopened = pre && !raises.length && !limps;
+  const defense = pre && position === 'BB' && raises.length === 1 && price <= 7;
+  const threshold = (pre ? .37 : .23) + tight + extra*.023 - (late ? .06 : 0)
+    + pressure*(pre ? .46 : .8) + (pre ? Math.min(.25,Math.max(0,price-2)*.016) : 0)
+    - (defense ? defend : 0);
+  const value = strength > (pre ? .6 : .64) + tight*.45 + extra*.013;
+  const premium = strength >= (pre ? .86 : .84);
+  const checked = round.some(e => e.seat === seat && e.type === 'check');
+  const scale = 1/(1+extra*.55);
+  let chance = value ? agg : bluff*scale;
+  if (pre) {
+    if (!raises.length) {
+      // Open wider on the button and isolate limpers. Some opponents limp behind.
+      if (!value && unopened && late) {
+        // A weak offsuit hand should only rarely steal, even for a loose player.
+        const playability = Math.max(0, Math.min(1, (strength-.25)/.25));
+        // The cutoff still has the button to act. Discount marginal opens.
+        chance = steal * Math.max(.05, playability ** 2) * (position === 'CO' ? .7 : 1);
+      } else if (!value) {
+        chance = agg*(strength >= threshold ? .55 : .11);
+      }
+    } else {
+      chance *= premium ? 1 : raises.length > 1 ? .09 : .45;
+    }
+  } else if (!price) {
+    // Distinguish a continuation bet from a lead or a stab after checks.
+    const previous = log.slice(0,boundary);
+    const aggressor = previous.slice(previous.findLastIndex(e => e.type === 'street')+1)
+      .findLast(e => e.type === 'bet' || e.type === 'raise');
+    if (value) chance *= 1 - (late ? 0 : trap);
+    else if (aggressor?.seat === seat) chance = cbet*scale;
+    else if (late && round.length) chance = Math.max(bluff,steal*.65)*scale;
+  } else {
+    chance *= premium ? 1 : raises.length > 1 ? .08 : .38;
+    if (checked && raises.length === 1) chance += trap*(value ? 1 : bluff*scale);
+  }
+
+  const affordable = (pre && !raises.length) || toCall <= pot*.45;
+  const canBluff = affordable && (unopened && late || strength+.13 >= threshold || !pre);
+  if (min !== null && (premium || canBluff || (value && strength >= threshold))
+      && random() < Math.min(.97,chance)) {
+    const fraction = size*(.68+.64*random());
+    const target = pre && price === BIG_BLIND
+      ? BIG_BLIND*(1.5+fraction*1.8+limps*.8)
+      : price+(pot+toCall)*fraction;
+    return ['raise', Math.max(min,Math.min(max,Math.round(target)))];
+  }
+  if (toCall && !premium && strength+random()*.13 < threshold) return ['fold'];
+  return [toCall ? 'call' : 'check'];
 }
 
 export function botStrength(cards, board) {
@@ -295,11 +394,37 @@ export function botStrength(cards, board) {
   const category = Math.floor(score / 15 ** 5);
   if (board.length === 5 && best(board) === score) return 0.35;
   const boardRanks = board.map(card => (card >> 2) + 2);
-  if (category >= 3) return Math.min(1, 0.78 + category * 0.03);
-  if (category === 2) return 0.76;
-  if (ranks.includes(Math.max(...boardRanks)) || ranks[0] === ranks[1]) return 0.72;
-  if (ranks.some(rank => boardRanks.includes(rank))) return 0.52;
+  // Discount hands that only supply kickers to the board's made ranks.
+  // On the flop and turn, the public cards alone can't be scored by best().
+  const counts = new Map();
+  for (const rank of boardRanks) counts.set(rank,(counts.get(rank) || 0)+1);
+  const shared = [...counts.values()];
+  const kickerOnly = (category === 7 && shared.includes(4))
+    || (category === 3 && shared.includes(3))
+    || (category === 2 && shared.filter(n => n === 2).length === 2
+        && Math.floor(score / 15 ** 3) % 15 === Math.min(...boardRanks.filter(r => counts.get(r) === 2)))
+    || (category === 1 && shared.includes(2));
+  if (!kickerOnly) {
+    if (category >= 3) return Math.min(1, 0.78 + category * 0.03);
+    if (category === 2 && !shared.includes(2)) return 0.76;
+    if (category === 1 || category === 2) {
+      // Rank the pair supplied by our hand against the other board ranks.
+      // A shared pair does not by itself turn a weak pocket pair into value.
+      const pocket = ranks[0] === ranks[1];
+      const pair = pocket ? ranks[0] : ranks.find(r => counts.get(r) === 1);
+      const higher = [...counts.keys()].filter(r => r > pair).length;
+      if (category === 2) {
+        const higherSingles = [...counts].filter(([r,n]) => n === 1 && r > pair).length;
+        if (!higherSingles) return higher ? 0.62 : 0.70;
+        return pocket ? 0.38 : 0.50;
+      }
+      if (!higher) return 0.72;
+      if (!pocket) return 0.52;
+      return higher === 1 ? 0.50 : higher === 2 ? 0.40 : 0.32;
+    }
+  }
   const suits = [0, 0, 0, 0];
   for (const card of [...cards, ...board]) suits[card & 3]++;
-  return board.length < 5 && suits.includes(4) ? 0.49 : 0.20 + ranks[0] / 180;
+  if (board.length < 5 && cards.some(c => suits[c & 3] === 4)) return 0.49;
+  return kickerOnly ? 0.24 + ranks[0]/60 : 0.20 + ranks[0]/180;
 }

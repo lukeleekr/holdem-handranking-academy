@@ -721,14 +721,19 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
 /* Cash table: seats run clockwise from the player at bottom centre. */
 .cash-config {display:flex; gap:6px; margin-bottom:9px;align-items:stretch}
 .cash-config select {flex:1;min-width:0;padding:6px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:.87rem}
-#cashCount {flex:1.25}
+#cashCount {flex:.8}
+@media(max-width:365px){
+  .cash-config {gap:4px}
+  .cash-config select {padding:4px 2px;font-size:.8rem}
+  .cash-config #cashNew {padding:0 6px;font-size:.78rem}
+}
 #cashNew {padding:0 10px;font-size:.82rem;min-height:40px}
 .cash-felt {gap:8px;border-radius:32px;padding:13px 8px;background:radial-gradient(ellipse at center,#246c56,#103b31 80%)}
 .cash-seats,.cash-bottom {width:100%;display:flex;align-items:center;justify-content:center;gap:5px}
-.cash-seat {flex:1;min-width:0;max-width:32%;border-radius:12px;background:#092f28bd;border:1px solid #ffffff33;padding:5px 1px;text-align:center;font-size:clamp(.68rem,3vw,.82rem);font-variant-numeric:tabular-nums;line-height:1.38}
+.cash-seat {flex:1;min-width:0;max-width:32%;border-radius:12px;background:#092f28bd;border:1px solid #ffffff33;padding:5px 1px;text-align:center;font-size:clamp(.75rem,3vw,.85rem);font-variant-numeric:tabular-nums;line-height:1.38}
 .cash-seat strong {display:block;color:#fff}
 .cash-seat .heads-up-position {display:inline-block;padding:1px 5px;font-size:.65rem}
-.cash-seat small {display:block;color:#f4dca1;font-size:inherit;white-space:nowrap}
+.cash-seat small {display:block;color:#f4dca1;font-size:inherit;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .cash-seat.turn {border-color:#ffdb87;box-shadow:0 0 0 1px #ffdb87;background:#185742}
 .cash-seat.out {opacity:.72}
 .cash-seat.paid {background:#754409;border-color:#ffdb87}
@@ -739,6 +744,7 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
 .cash-seat .shown {font-size:1.02rem;background:#fffdf7;color:#142c24;border-radius:4px;margin:1px 3px}
 .cash-seat .shown .suit-red {color:#bd102b}
 .cash-seat .shown .suit-black {color:#16241d}
+#cashSkip {margin-top:8px;width:100%;min-height:44px}
 #cashNotice:empty {display:none}
 #cashReport {overflow:auto}
 #cashReport table {font-size:.76rem;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -748,4 +754,4 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
 #cashRoom .heads-up-presets button {min-height:40px}
 #cashRoom .heads-up-raise-row input {font-size:16px}
 #cashRoom .heads-up-history summary {cursor:pointer;margin-top:10px}
-@media(max-width:360px){.cash-seat.cash-player{padding:4px}.cash-seat{font-size:.64rem}.cash-felt{padding-inline:4px}}
+@media(max-width:360px){.cash-seat.cash-player{padding:4px}.cash-felt{padding-inline:4px}}
