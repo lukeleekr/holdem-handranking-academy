@@ -1,7 +1,7 @@
-import { actionCue } from './table-sound.js?v=20261214d';
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214d';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214d';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214d';
+import { actionCue } from './table-sound.js?v=20261214e';
+import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214e';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214e';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214e';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -34,12 +34,11 @@ export function cardTile(card) {
   return tile;
 }
 
-export function mountHeadsUp(root, sound) {
+export function mountHeadsUp(root, sound, delayFor) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const wait = (duration, reduced) => new Promise(resolve =>
-    setTimeout(resolve, motion.matches ? reduced : duration));
+  const wait = event => new Promise(resolve => setTimeout(resolve, delayFor(event)));
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { /* 첫 방문 또는 저장 불가 */ }
   const restored = typeof saved?.session === 'string' ? HeadsUp.restore(saved.hand) : null;
@@ -156,7 +155,7 @@ export function mountHeadsUp(root, sound) {
     while (presented < game.log.length) {
       const entry = game.log[presented++];
       if (animate && entry.type === 'street' && game.log[presented - 2]?.seat === 0) {
-        await wait(game.log[presented - 2].allIn ? 340 : 165, 100);
+        await wait(game.log[presented - 2].allIn ? 'allIn' : 'end');
       }
       if (animate && canPlay()) sound.play(actionCue(entry));
       const item = document.createElement('li');
@@ -187,13 +186,13 @@ export function mountHeadsUp(root, sound) {
           els.board.children[boardCount++].replaceWith(tile);
         }
         els.status.textContent = `${street} 공개`;
-        if (animate) await wait(entry.cards.length === 3 ? 390 : 260, 135);
+        if (animate) await wait('street');
       } else if (entry.seat === 1 && ACTIONS[entry.type]) {
         showBotAction(entry);
         if (animate && (presented < game.log.length || game.result)) {
           els.table.dataset.turn = 'bot-action';
           els.status.textContent = logEntry(entry);
-          await wait(680, 530);
+          await wait(entry.allIn ? 'allIn' : 'end');
         }
       }
     }
@@ -214,7 +213,7 @@ export function mountHeadsUp(root, sound) {
       }
       els.table.dataset.turn = 'bot';
       els.status.textContent = '봇이 선택 중…';
-      await wait(480, 350);
+      await wait('action');
       if (!canPlay()) {
         busy = false;
         return;

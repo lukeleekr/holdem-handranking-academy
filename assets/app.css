@@ -721,7 +721,12 @@ html[data-theme="dark"] .q-why.ok { color: #7fd8b5; }
 /* Cash table: seats run clockwise from the player at bottom centre. */
 .cash-config {display:flex; gap:6px; margin-bottom:9px;align-items:stretch}
 .cash-config select {flex:1;min-width:0;padding:6px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:.87rem}
-#cashCount {flex:1.25}
+#cashCount {flex:.8}
+@media(max-width:365px){
+  .cash-config {gap:4px}
+  .cash-config select {padding:4px 2px;font-size:.8rem}
+  .cash-config #cashNew {padding:0 6px;font-size:.78rem}
+}
 #cashNew {padding:0 10px;font-size:.82rem;min-height:40px}
 .cash-felt {gap:8px;border-radius:32px;padding:13px 8px;background:radial-gradient(ellipse at center,#246c56,#103b31 80%)}
 .cash-seats,.cash-bottom {width:100%;display:flex;align-items:center;justify-content:center;gap:5px}

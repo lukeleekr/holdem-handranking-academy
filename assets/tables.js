@@ -1,9 +1,9 @@
-import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214d';
-import {cardLabel,handName} from './poker.js?v=20261214d';
-import {cardTile,mountHeadsUp} from './heads-up.js?v=20261214d';
-import {createHistory} from './hand-history.js?v=20261214d';
-import {coloredCards} from './card-suits.js?v=20261214d';
-import {actionCue} from './table-sound.js?v=20261214d';
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214e';
+import {cardLabel,handName} from './poker.js?v=20261214e';
+import {cardTile,mountHeadsUp} from './heads-up.js?v=20261214e';
+import {createHistory} from './hand-history.js?v=20261214e';
+import {coloredCards} from './card-suits.js?v=20261214e';
+import {actionCue} from './table-sound.js?v=20261214e';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
 const title=i=>i?'봇 '+i:'나';
@@ -43,8 +43,26 @@ function record(g){
   return {day:stamp.slice(0,10),id:g.session+'/'+g.number,room:roomKey(g),stats,text,finished:g.finished};
 }
 
+const SPEED_KEY='holdem-table-speed-v1';
+const delays={
+  slow:   {action:1650, street:2100, allIn:2350, end:1750},
+  normal: {action:1000, street:1300, allIn:1500, end:1050},
+  fast:   {action:490, street:560, allIn:680, end:410}
+};
+
 export function mountTables(root,sound){
+
   const el=id=>root.querySelector('#'+id);
+  const speed=el('tableSpeed');
+  try {
+    const key=localStorage.getItem(SPEED_KEY);
+    if(Object.hasOwn(delays,key)) speed.value=key;
+  } catch {}
+  const delayFor=event=>delays[speed.value][event];
+  speed.onchange=()=>{
+    try { localStorage.setItem(SPEED_KEY,speed.value); } catch {}
+    schedule();
+  };
   const count=el('cashCount'),depth=el('cashDepth'),day=el('cashDay');
   const history=createHistory('holdem-cash-history-v1');
   const controls=el('legacyRoom').querySelector('.heads-up-controls').cloneNode(true);
@@ -185,7 +203,7 @@ export function mountTables(root,sound){
     clearTimeout(timer);
     if(!onTable() || g.result || g.actor===0)return;
     const last=g.log.at(-1);
-    const delay=last.type==='street'?560:last.allIn?680:g.actor===null?410:490;
+    const delay=delayFor(last.type==='street'?'street':last.allIn?'allIn':g.actor===null?'end':'action');
     timer=setTimeout(()=>{
       if(!onTable())return;
       if(g.actor===null)g.advance();else g.bot();
@@ -228,7 +246,7 @@ export function mountTables(root,sound){
     try { localStorage.setItem(PREF,JSON.stringify([count.value,depth.value])); } catch {}
     if(old){
       g=null;
-      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound);else legacy(true);
+      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound,delayFor);else legacy(true);
       return;
     }
     legacy?.(false);
@@ -248,7 +266,7 @@ export function mountTables(root,sound){
   }
   count.onchange=depth.onchange=()=>{select();sound.unlock();};
   el('cashNew').onclick=()=>{
-    if(confirm('현재 테이블의 스택과 진행 중인 핸드를 초기화할까요? 완료한 복기 기록은 남습니다.')){
+    if(confirm('봇 성향을 새로 뽑고 스택과 핸드를 초기화할까요? 완료한 복기 기록은 남습니다.')){
       select(true);sound.unlock();
     }
   };

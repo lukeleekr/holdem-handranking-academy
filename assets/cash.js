@@ -1,4 +1,4 @@
-import { best, shuffledDeck, botStrength } from './poker.js?v=20261214d';
+import { best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261214e';
 
 export const streets = ['프리플롭','플롭','턴','리버'];
 export const sizes = [50,100,200];
@@ -31,17 +31,6 @@ export function settle(paid, scores, button) {
   return {pots,payouts};
 }
 
-// Tightness, aggression, bluff frequency, and sizing. Five variants per style.
-const styles=[
-  [.12,.45,.015,.44], [.055,.7,.06,.64], [-.055,.78,.16,.73],
-  [-.13,.16,.01,.38], [-.09,.93,.31,.98], [.015,.35,.12,.56], [0,.56,.08,.52]
-];
-function profiles(n,random) {
-  const pool=styles.flatMap(([tight,agg,bluff,size])=>[-2,-1,0,1,2].map(k=>
-    ({tight:tight+.012*k,agg:agg-.032*k,bluff:bluff*(1+.1*k),size:size+.052*k})));
-  return seats(n).map(i=>i ? pool.splice(Math.floor(random()*pool.length),1)[0] : null);
-}
-
 export class Cash {
   constructor(n=6,bb=100,random=Math.random) {
     if (!Number.isInteger(n)||n<2||n>6||!sizes.includes(bb)) throw RangeError('Table size');
@@ -49,7 +38,7 @@ export class Cash {
     this.bb=bb;
     this.random=random;
     this.ids=seats(n);
-    this.profiles=profiles(n,random);
+    this.profiles=[null,...drawProfiles(n-1,random)];
     this.stacks=this.ids.map(()=>bb*2);
     this.number=0;
     this.button=n-1;
@@ -64,6 +53,7 @@ export class Cash {
         || g.board.length!==[0,3,4,5][g.street] || g.hole.some(h=>h.length!==2)
         || g.stacks.some(x=>!Number.isInteger(x)||x<0)
         || sum(g.initial)!==sum(g.stacks)+g.pot) return null;
+      g.profiles=g.profiles.map((p,i)=>i?restoreProfile(p,random):null);
       return g;
     } catch { return null; }
   }
@@ -166,24 +156,11 @@ export class Cash {
   bot(){
     const i=this.actor;
     if(!i) return false;
-    const {tight,agg,bluff,size}=this.profiles[i];
-    const {price,toCall,min,max}=this.legal();
-    const strength=botStrength(this.hole[i],this.board);
-    const field=this.live.length-2;
-    const position=this.position[i];
-    const late=['BTN','BTN/SB','CO'].includes(position);
-    const pressure=toCall/(this.pot+toCall);
-    const pre=!this.street;
-    const threshold=(pre?.37:.23)+tight+field*.023-(late?.06:0)+
-      pressure*(pre?.46:.8)+(pre?Math.min(.25,Math.max(0,price-2)*.016):0);
-    const steal=this.random()<bluff/(1+field*.55) && toCall<=this.pot*.45;
-    if(toCall && !steal && strength+this.random()*.13<threshold) return this.act('fold');
-    const value=strength>(pre?.6:.64)+tight*.45+field*.013;
-    if(min!==null && (steal || this.random()<agg*(value?1:pre&&price===2?.53:.13))){
-      const amount=pre && price===2 ? 4+Math.round(3*size) : price+Math.round((this.pot+toCall)*size);
-      return this.act('raise',Math.max(min,Math.min(max,amount)));
-    }
-    return this.act(toCall?'call':'check');
+    return this.act(...botDecision({
+      seat:i, cards:this.hole[i], board:this.board, pot:this.pot, log:this.log,
+      opponents:this.live.length-1, position:this.position[i], legal:this.legal(),
+      profile:this.profiles[i], random:this.random
+    }));
   }
 }
 

@@ -89,11 +89,12 @@ export class HeadsUp {
     this.number = 0;
     this.button = 1;
     this.stacks = [STARTING_STACK, STARTING_STACK];
+    this.profile = drawProfiles(1,random)[0];
     this.startHand();
   }
 
   snapshot() {
-    return Object.fromEntries(HAND_STATE.map(key => [key, this[key]]));
+    return { ...Object.fromEntries(HAND_STATE.map(key => [key, this[key]])), profile: this.profile };
   }
 
   static restore(saved, random = Math.random) {
@@ -110,6 +111,7 @@ export class HeadsUp {
     const game = Object.create(HeadsUp.prototype);
     for (const key of HAND_STATE) game[key] = saved[key];
     game.random = random;
+    game.profile = restoreProfile(saved.profile,random);
     return game;
   }
 
@@ -263,22 +265,103 @@ export class HeadsUp {
 
   actForBot() {
     if (this.actor !== 1) return;
-    const { price, toCall, min, max } = this.legal();
-    const strength = botStrength(this.hole[1], this.board);
-    const roll = this.random();
-    if (toCall && strength + roll * 0.36 < 0.23 + toCall / (this.pot + toCall)) {
-      this.act('fold');
-      return;
-    }
-    const raiseChance = (strength > 0.7 ? 0.58 : 0.09) * (toCall ? 0.55 : 1);
-    if (min !== null && roll < raiseChance) {
-      const size = this.street ? Math.ceil(this.pot * 0.6) : BIG_BLIND * 2;
-      const effective = this.bets[0] + this.stacks[0];
-      this.act('increase', Math.min(max, Math.max(min, Math.min(effective, price + size))));
-      return;
-    }
-    this.act(toCall ? 'call' : 'check');
+    const [action, target] = botDecision({
+      seat:1, cards:this.hole[1], board:this.board, pot:this.pot, log:this.log,
+      opponents:1, position:this.button === 1 ? 'BTN/SB' : 'BB',
+      legal:this.legal(), profile:this.profile, random:this.random
+    });
+    return action === 'raise' ? this.act('increase',target) : this.act(action);
   }
+}
+
+// A table draws distinct styles. Each player mixes actions independently
+// on each decision, while their underlying tendencies persist between hands.
+const styles = [
+  // tight, aggression, bluff, size, steal, defend, c-bet, trap
+  [ .12, .46, .015, .44, .09, .01, .23, .17], // selective
+  [ .055,.75, .06,  .64, .42, .06, .62, .09], // tight aggressive
+  [-.055,.78, .14,  .73, .60, .11, .68, .15], // loose aggressive
+  [-.13, .16, .01,  .38, .04, .16, .09, .05], // calls widely
+  [-.09, .9,  .25,  .98, .74, .12, .78, .06], // pressure
+  [ .015,.48, .08,  .56, .19, .08, .18, .58], // check-raise
+  [ 0,   .56, .08,  .52, .35, .08, .44, .22]  // balanced
+];
+function traits([tight,agg,bluff,size,steal,defend,cbet,trap]) {
+  return {tight,agg,bluff,size,steal,defend,cbet,trap};
+}
+export function drawProfiles(count, random) {
+  const pool = styles.slice();
+  return Array.from({length:count}, () => {
+    const [row] = pool.splice(Math.floor(random()*pool.length), 1);
+    return traits(row.map((x,i) => i === 0 ? x+(random()-.5)*.05 : x*(.88+.24*random())));
+  });
+}
+
+// Preserve the four existing tendencies when loading a pre-update table.
+export function restoreProfile(saved, random) {
+  if (!saved || !['tight','agg','bluff','size'].every(k => Number.isFinite(saved[k]))) {
+    return drawProfiles(1,random)[0];
+  }
+  const distance = row => Math.abs(row[0]-saved.tight) + Math.abs(row[1]-saved.agg);
+  const closest = styles.reduce((a,b) => distance(a)<distance(b) ? a : b);
+  return {...traits(closest), ...saved};
+}
+
+// Only the acting seat's hand and public information enter the decision.
+export function botDecision({seat, cards, board, pot, log, opponents, position, legal, profile, random}) {
+  const {price,toCall,min,max} = legal;
+  const {tight,agg,bluff,size,steal,defend,cbet,trap} = profile;
+  const pre = board.length === 0;
+  const late = ['BTN','BTN/SB','CO'].includes(position);
+  const extra = opponents - 1;
+  const strength = botStrength(cards,board);
+  const pressure = toCall/(pot+toCall);
+  const boundary = log.findLastIndex(e => e.type === 'street');
+  const round = log.slice(boundary+1);
+  const raises = round.filter(e => e.type === 'bet' || e.type === 'raise');
+  const limps = round.filter(e => e.type === 'call').length;
+  const unopened = pre && !raises.length && !limps;
+  const defense = pre && position === 'BB' && raises.length === 1 && price <= 7;
+  const threshold = (pre ? .37 : .23) + tight + extra*.023 - (late ? .06 : 0)
+    + pressure*(pre ? .46 : .8) + (pre ? Math.min(.25,Math.max(0,price-2)*.016) : 0)
+    - (defense ? defend : 0);
+  const value = strength > (pre ? .6 : .64) + tight*.45 + extra*.013;
+  const premium = strength >= (pre ? .86 : .84);
+  const checked = round.some(e => e.seat === seat && e.type === 'check');
+  const scale = 1/(1+extra*.55);
+  let chance = value ? agg : bluff*scale;
+  if (pre) {
+    if (!raises.length) {
+      // Open wider on the button and isolate limpers. Some opponents limp behind.
+      if (!value) chance = unopened && late ? steal : agg*(strength >= threshold ? .55 : .11);
+    } else {
+      chance *= premium ? 1 : raises.length > 1 ? .09 : .45;
+    }
+  } else if (!price) {
+    // Distinguish a continuation bet from a lead or a stab after checks.
+    const previous = log.slice(0,boundary);
+    const aggressor = previous.slice(previous.findLastIndex(e => e.type === 'street')+1)
+      .findLast(e => e.type === 'bet' || e.type === 'raise');
+    if (value) chance *= 1 - (late ? 0 : trap);
+    else if (aggressor?.seat === seat) chance = cbet*scale;
+    else if (late && round.length) chance = Math.max(bluff,steal*.65)*scale;
+  } else {
+    chance *= premium ? 1 : raises.length > 1 ? .08 : .38;
+    if (checked && raises.length === 1) chance += trap*(value ? 1 : bluff*scale);
+  }
+
+  const affordable = (pre && !raises.length) || toCall <= pot*.45;
+  const canBluff = affordable && (unopened && late || strength+.13 >= threshold || !pre);
+  if (min !== null && (premium || canBluff || (value && strength >= threshold))
+      && random() < Math.min(.97,chance)) {
+    const fraction = size*(.68+.64*random());
+    const target = pre && price === BIG_BLIND
+      ? BIG_BLIND*(1.5+fraction*1.8+limps*.8)
+      : price+(pot+toCall)*fraction;
+    return ['raise', Math.max(min,Math.min(max,Math.round(target)))];
+  }
+  if (toCall && !premium && strength+random()*.13 < threshold) return ['fold'];
+  return [toCall ? 'call' : 'check'];
 }
 
 export function botStrength(cards, board) {
