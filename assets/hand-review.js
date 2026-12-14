@@ -2,6 +2,11 @@
 const KEY = 'hra-review-v1';
 export const TARGET = 3;
 
+// An omitted cell affects the round score only. It cannot break a streak.
+export function markedAnswers(cells, selections, expected) {
+  return cells.filter(x => selections.has(x.h)).map(x => [x.h, expected(x)]);
+}
+
 export function createReview(hands, legacy, onStorageError) {
   const records = new Map();
   let saved;

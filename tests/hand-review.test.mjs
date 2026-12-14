@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createReview } from '../assets/hand-review.js';
+import { createReview, markedAnswers } from '../assets/hand-review.js';
 
 const load = (legacy = {}, onError = assert.fail) =>
   createReview(['AA', 'TT', 'AKs', 'AKo'], legacy, onError);
@@ -52,4 +52,19 @@ test('unavailable storage keeps current session usable and warns the player', ()
   review.grade([['AA',false]]);
   assert.ok(warned);
   assert.deepEqual(review.pending(1,true), ['AA']);
+});
+
+test('blank cells in both spatial modes preserve streaks and error counts',()=>{
+  const cells=[{h:'AA',g:1},{h:'TT',g:3},{h:'AKo',g:3}];
+  const review=load();
+  review.grade([['AA',true]]);
+  for(let round=0;round<2;round++){
+    const selected=new Set(['TT','AKo']);
+    review.grade(markedAnswers(cells,selected,x=>x.g===3));
+    const painted=new Map([['TT',1],['AKo',3]]);
+    review.grade(markedAnswers(cells,painted,x=>painted.get(x.h)===x.g));
+  }
+  assert.deepEqual(load().get('AA'),{errors:0,streak:1});
+  assert.deepEqual(load().pending(2,true),['TT']);
+  assert.deepEqual(load().get('AKo'),{errors:0,streak:3});
 });

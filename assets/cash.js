@@ -1,4 +1,4 @@
-import { best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261214e';
+import { best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261214f';
 
 export const streets = ['프리플롭','플롭','턴','리버'];
 export const sizes = [50,100,200];
@@ -53,6 +53,20 @@ export class Cash {
         || g.board.length!==[0,3,4,5][g.street] || g.hole.some(h=>h.length!==2)
         || g.stacks.some(x=>!Number.isInteger(x)||x<0)
         || sum(g.initial)!==sum(g.stacks)+g.pot) return null;
+      const cards=[...g.deck,...g.board,...g.hole.flat()];
+      const chips=x=>Number.isSafeInteger(x)&&x>=0;
+      if(!Number.isInteger(g.street) || !g.ids.includes(g.button) || !g.log.length
+        || !Array.isArray(g.deck) || !Array.isArray(g.board)
+        || cards.length!==52-g.street || new Set(cards).size!==cards.length
+        || cards.some(c=>!Number.isInteger(c)||c<0||c>=52)
+        || ![...g.initial,...g.bets,...g.paid].every(chips)
+        || g.bets.some((v,i)=>v>g.paid[i])
+        || new Set(g.pending).size!==g.pending.length
+        || g.pending.some(i=>!g.active.includes(i)))return null;
+      if(g.result && (g.pending.length || g.result.payouts.length!==g.n
+        || !g.result.payouts.every(chips) || sum(g.result.payouts)!==sum(g.paid)
+        || !Array.isArray(g.result.pots)))return null;
+      if(g.ids.some(i=>g.initial[i]-g.paid[i]+(g.result?.payouts[i]??0)!==g.stacks[i]))return null;
       g.profiles=g.profiles.map((p,i)=>i?restoreProfile(p,random):null);
       return g;
     } catch { return null; }

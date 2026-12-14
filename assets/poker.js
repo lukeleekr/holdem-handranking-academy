@@ -333,7 +333,13 @@ export function botDecision({seat, cards, board, pot, log, opponents, position, 
   if (pre) {
     if (!raises.length) {
       // Open wider on the button and isolate limpers. Some opponents limp behind.
-      if (!value) chance = unopened && late ? steal : agg*(strength >= threshold ? .55 : .11);
+      if (!value && unopened && late) {
+        // A weak offsuit hand should only rarely steal, even for a loose player.
+        const playability = Math.max(.05, Math.min(1, (strength-.25)/.25));
+        chance = steal*playability;
+      } else if (!value) {
+        chance = agg*(strength >= threshold ? .55 : .11);
+      }
     } else {
       chance *= premium ? 1 : raises.length > 1 ? .09 : .45;
     }
@@ -378,11 +384,23 @@ export function botStrength(cards, board) {
   const category = Math.floor(score / 15 ** 5);
   if (board.length === 5 && best(board) === score) return 0.35;
   const boardRanks = board.map(card => (card >> 2) + 2);
-  if (category >= 3) return Math.min(1, 0.78 + category * 0.03);
-  if (category === 2) return 0.76;
-  if (ranks.includes(Math.max(...boardRanks)) || ranks[0] === ranks[1]) return 0.72;
-  if (ranks.some(rank => boardRanks.includes(rank))) return 0.52;
+  // Discount hands that only supply kickers to the board's made ranks.
+  // On the flop and turn, the public cards alone can't be scored by best().
+  const counts = new Map();
+  for (const rank of boardRanks) counts.set(rank,(counts.get(rank) || 0)+1);
+  const shared = [...counts.values()];
+  const kickerOnly = (category === 7 && shared.includes(4))
+    || (category === 3 && shared.includes(3))
+    || (category === 2 && shared.filter(n => n === 2).length === 2
+        && Math.floor(score / 15 ** 3) % 15 === Math.min(...boardRanks.filter(r => counts.get(r) === 2)))
+    || (category === 1 && shared.includes(2));
+  if (!kickerOnly) {
+    if (category >= 3) return Math.min(1, 0.78 + category * 0.03);
+    if (category === 2) return 0.76;
+    if (category === 1) return ranks.includes(Math.max(...boardRanks)) || ranks[0] === ranks[1] ? 0.72 : 0.52;
+  }
   const suits = [0, 0, 0, 0];
   for (const card of [...cards, ...board]) suits[card & 3]++;
-  return board.length < 5 && suits.includes(4) ? 0.49 : 0.20 + ranks[0] / 180;
+  if (board.length < 5 && cards.some(c => suits[c & 3] === 4)) return 0.49;
+  return kickerOnly ? 0.24 + ranks[0]/60 : 0.20 + ranks[0]/180;
 }

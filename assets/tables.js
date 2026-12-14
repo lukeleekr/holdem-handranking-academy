@@ -1,9 +1,9 @@
-import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214e';
-import {cardLabel,handName} from './poker.js?v=20261214e';
-import {cardTile,mountHeadsUp} from './heads-up.js?v=20261214e';
-import {createHistory} from './hand-history.js?v=20261214e';
-import {coloredCards} from './card-suits.js?v=20261214e';
-import {actionCue} from './table-sound.js?v=20261214e';
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214f';
+import {cardLabel,handName} from './poker.js?v=20261214f';
+import {cardTile,mountHeadsUp} from './heads-up.js?v=20261214f';
+import {createHistory} from './hand-history.js?v=20261214f';
+import {coloredCards} from './card-suits.js?v=20261214f';
+import {actionCue} from './table-sound.js?v=20261214f';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
 const title=i=>i?'봇 '+i:'나';
@@ -105,7 +105,9 @@ export function mountTables(root,sound){
     if(version!==revision || !g)return;
     records=data.records.filter(r=>r.room===roomKey(g)).sort((a,b)=>a.finished-b.finished);
     const dates=[...new Set(records.map(r=>r.day))].reverse();
+    const selected=day.value;
     day.replaceChildren(...(dates.length?dates.map(d=>new Option(d,d)):[new Option('기록 없음','')]));
+    if(dates.includes(selected))day.value=selected;
     report();
     if(!data.stored || data.temporary) el('cashNotice').textContent='일부 복기 기록은 임시 보관 중입니다. 종료 전에 TXT로 저장하세요.';
   }
@@ -165,6 +167,7 @@ export function mountTables(root,sound){
     el('cashLog').replaceChildren(...g.log.map(e=>{
       const li=document.createElement('li');li.innerHTML=coloredCards(line(e));return li;
     }));
+    el('cashSkip').hidden=!g.folded[0] || !!g.result;
     ui.next.hidden=!g.result;
     ui.actions.hidden=g.actor!==0;
     if(g.result){
@@ -230,6 +233,16 @@ export function mountTables(root,sound){
   ui.match.onclick=()=>move(g.legal()?.toCall?'call':'check');
   ui.fold.onclick=()=>move('fold');
   ui.raise.onsubmit=e=>{e.preventDefault();move('raise');};
+  el('cashSkip').onclick=()=>{
+    if(!onTable() || !g.folded[0] || g.result)return;
+    clearTimeout(timer);
+    sound.unlock();
+    // Play through the same legal actions without intermediate renders or cues.
+    while(!g.result){
+      if(!(g.actor===null ? g.advance() : g.bot()))break;
+    }
+    changed();
+  };
   ui.next.onclick=()=>{
     if(!onTable()||!g.result)return;
     sound.unlock();g.start();sound.stop();sound.play('deal');save();draw();schedule();

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Cash,settle,handStats} from '../assets/cash.js';
-import {HeadsUp,botDecision,drawProfiles} from '../assets/poker.js';
+import {HeadsUp,botDecision,drawProfiles,botStrength,parseCards} from '../assets/poker.js';
 const sum=a=>a.reduce((x,y)=>x+y,0);
 function seeded(seed){
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -142,11 +142,13 @@ test('mixed actions and bet sizes with identical cards, position and opponent pr
     legal:{price:2,toCall:2,min:4,max:200},profile:drawProfiles(1,()=>.35)[0],random};
   const plays=Array.from({length:500},()=>botDecision(spot));
   const raises=plays.filter(([a])=>a==='raise');
-  assert.ok(raises.length>100 && raises.length<400);
+  assert.ok(raises.length>0 && raises.length<40);
+  const better=Array.from({length:500},()=>botDecision({...spot,cards:[40,25]}));
+  assert.ok(better.filter(([a])=>a==='raise').length>150);
   assert.ok(plays.some(([a])=>a==='fold'));
   assert.ok(new Set(raises.map(([,v])=>v)).size>=2);
   assert.equal(botDecision({...spot,position:'UTG',random:()=>.3})[0],'fold');
-  assert.equal(botDecision({...spot,random:()=>.3})[0],'raise');
+  assert.equal(botDecision({...spot,random:()=>.01})[0],'raise');
 });
 
 test('previous aggressor can c-bet, check-raise requires an open raise option',()=>{
@@ -182,4 +184,35 @@ test('other seats’ private cards do not affect bot actions and legacy matches 
     }
     if(!hu.startHand())hu=new HeadsUp(rnd);
   }
+});
+
+test('kickers on paired, double paired, trips and quads boards are not private made hands',()=>{
+  const strength=(hand,board)=>botStrength(parseCards(hand,[2]),parseCards(board,[3,4,5]));
+  for(const board of ['Kh Ks 7d','Kh Ks 7d 7c','Kh Ks Kd','Kh Ks Kd Kc','Kh Ks 7d 7c 2d']){
+    assert.ok(strength('Qh 9c',board)<.5);
+    assert.ok(strength('Ah 9c',board)>strength('Qh 9c',board));
+  }
+  assert.ok(strength('Qh Qc','Kh Ks 7d 7c')>.7);
+  assert.ok(strength('Kc 9c','Kh Ks 7d 7c')>.9);
+  assert.ok(strength('Qh Qc','Kh Ks Kd')>.9);
+  assert.ok(strength('Qh 9c','Kh Ks Qd')>.7);
+  assert.ok(strength('Qh 9c','Kh Ks 7d 7c Qd')>.7);
+  assert.equal(strength('Qh 9c','Kh Ks 7d 7c Ad'),.35);
+});
+
+test('restoring cash hands rejects duplicate cards, invalid actors and redistributed stacks',()=>{
+  const g=new Cash();
+  for(const alter of [
+    h=>h.deck[0]=h.hole[0][0],
+    h=>h.pending.push(h.actor??3),
+    h=>h.pending[0]=6,
+    h=>{h.stacks[0]--;h.stacks[1]++}
+  ]){
+    const h=JSON.parse(JSON.stringify(g));
+    alter(h);
+    assert.equal(Cash.restore(h),null);
+  }
+  while(g.actor!==null)g.act('fold');
+  g.advance();
+  assert.deepEqual(Cash.restore(JSON.parse(JSON.stringify(g))).result,g.result);
 });
