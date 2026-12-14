@@ -1,9 +1,9 @@
 /* 홀덤, 한 수씩 — service worker (오프라인 캐시)
    자산 URL에 버전 쿼리가 붙어 있으므로, 배포할 때 index.html의 ?v= 값과
    아래 VERSION·ASSETS를 함께 올립니다. */
-const VERSION = 'holdem-bible-v32-2026-12-14-review';
+const VERSION = 'holdem-bible-v33-2026-12-14-pairs';
 const CACHE = VERSION;
-const QUERY = '20261214f';
+const QUERY = '20261214g';
 const ASSETS = [
   './',
   './index.html',
@@ -34,7 +34,7 @@ self.addEventListener('install', event => {
     const cache = await caches.open(CACHE);
     // addAll commits once. A failed response leaves the active worker intact.
     await cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' })));
-    await self.skipWaiting();
+    // Wait for open tables to close before retiring their version.
   })());
 });
 
@@ -55,14 +55,14 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (req.mode === 'navigate') {
-      // Keep the offline shell paired with its own scripts, even when a
-      // newer HTML page is already live but one of its assets is missing.
+      // Never mix a new shell with a partially deployed set of modules.
+      const shell = await cache.match(req, { ignoreSearch:true, ignoreVary:true });
+      if (shell) return shell;
       try {
-        const fresh = await fetch(req, { cache: 'no-store' });
-        if (fresh.ok) return fresh;
+        const response = await fetch(req);
+        if (response.ok) return response;
       } catch { /* offline */ }
-      return (await cache.match(url.pathname, { ignoreSearch:true, ignoreVary:true }))
-        || (await cache.match('./index.html', { ignoreVary:true })) || Response.error();
+      return (await cache.match('./index.html', { ignoreVary:true })) || Response.error();
     }
     return (await cache.match(req, { ignoreVary:true })) || fetch(req);
   })());

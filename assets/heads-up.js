@@ -1,10 +1,16 @@
-import { actionCue } from './table-sound.js?v=20261214f';
-import { HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214f';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214f';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214f';
+import { actionCue } from './table-sound.js?v=20261214g';
+import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214g';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214g';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214g';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
+
+export function showAdditional(controls, paid) {
+  const amount = controls.amount;
+  const extra = amount.validity.valid ? ' · 추가 ' + (amount.valueAsNumber - paid) + '칩' : '';
+  controls['amount-label'].textContent = '이번 라운드 총액' + extra;
+}
 
 export function cardTile(card) {
   const tile = document.createElement('span');
@@ -41,9 +47,9 @@ export function mountHeadsUp(root, sound, delayFor) {
   const wait = event => new Promise(resolve => setTimeout(resolve, delayFor(event)));
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { /* 첫 방문 또는 저장 불가 */ }
-  const restored = typeof saved?.session === 'string' ? HeadsUp.restore(saved.hand) : null;
+  const restored = validSession(saved?.session) ? HeadsUp.restore(saved.hand) : null;
   let game = restored ?? new HeadsUp();
-  let session = restored ? saved.session : crypto.randomUUID();
+  let session = restored ? saved.session : newSession();
   let finishedAt = restored?.result && Number.isFinite(saved.finishedAt) ? saved.finishedAt : null;
   let recordedResult;
   const history = createHistory();
@@ -265,7 +271,6 @@ export function mountHeadsUp(root, sound, delayFor) {
     els.amount.min = min;
     els.amount.max = max;
     els.amount.value = min;
-    els['amount-label'].textContent = price ? '이번 라운드에 낼 총액' : '베팅 금액';
     els['raise-button'].textContent = price ? '레이즈' : '베팅';
     els.range.textContent = min === max ? `올인 ${max}칩` : `${min}~${max}칩`;
 
@@ -282,6 +287,7 @@ export function mountHeadsUp(root, sound, delayFor) {
   }
 
   function selectPreset(selected) {
+    showAdditional(els,game.bets[0]);
     for (const name of PRESETS) {
       els[name].setAttribute('aria-pressed', String(name === selected));
     }
@@ -313,7 +319,7 @@ export function mountHeadsUp(root, sound, delayFor) {
     sound.unlock();
     if (game.stacks.includes(0)) {
       game = new HeadsUp();
-      session = crypto.randomUUID();
+      session = newSession();
     } else {
       game.startHand();
     }

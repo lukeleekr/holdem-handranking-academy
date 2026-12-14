@@ -165,3 +165,19 @@ test('real table samples cover every variation and reproduce the preview in orde
   assert.ok(mixTable('flop',pcm).length > mixTable('card',pcm).length);
   assert.ok(mixTable('allIn',pcm).length > mixTable('chips',pcm).length);
 });
+
+test('no bot cues accumulate while a visible phone has interrupted audio',async()=>{
+  const {sound,contexts,calls}=phone();
+  sound.unlock();
+  sound.play('chips');
+  contexts[0].state='interrupted';
+  contexts[0].onstatechange();
+  await Promise.resolve();
+  sound.play('flop');
+  sound.play('card');
+  assert.equal(calls.filter(x=>x==='play').length,1);
+  sound.unlock();
+  sound.play('check');
+  assert.equal(calls.filter(x=>x==='play').length,2);
+  sound.release();
+});

@@ -192,17 +192,26 @@ test('kickers on paired, double paired, trips and quads boards are not private m
     assert.ok(strength('Qh 9c',board)<.5);
     assert.ok(strength('Ah 9c',board)>strength('Qh 9c',board));
   }
-  assert.ok(strength('Qh Qc','Kh Ks 7d 7c')>.7);
+  assert.ok(strength('Qh Qc','Kh Ks 7d 7c')>strength('Qh 9c','Kh Ks 7d 7c'));
   assert.ok(strength('Kc 9c','Kh Ks 7d 7c')>.9);
   assert.ok(strength('Qh Qc','Kh Ks Kd')>.9);
-  assert.ok(strength('Qh 9c','Kh Ks Qd')>.7);
-  assert.ok(strength('Qh 9c','Kh Ks 7d 7c Qd')>.7);
+  assert.ok(strength('Qh 9c','Kh Ks Qd')>strength('Jh 9c','Kh Ks Qd'));
+  assert.ok(strength('Qh 9c','Kh Ks 7d 7c Qd')>strength('Jh 9c','Kh Ks 7d 7c Qd'));
   assert.equal(strength('Qh 9c','Kh Ks 7d 7c Ad'),.35);
 });
 
 test('restoring cash hands rejects duplicate cards, invalid actors and redistributed stacks',()=>{
   const g=new Cash();
   for(const alter of [
+    h=>delete h.session,
+    h=>h.session='undefined',
+    h=>delete h.lastRaise,
+    h=>h.lastRaise=1,
+    h=>h.lastRaise=2.5,
+    h=>delete h.acted,
+    h=>h.acted[0]='0',
+    h=>h.acted[1]=6,
+    h=>h.folded[1]=0,
     h=>h.deck[0]=h.hole[0][0],
     h=>h.pending.push(h.actor??3),
     h=>h.pending[0]=6,
@@ -215,4 +224,48 @@ test('restoring cash hands rejects duplicate cards, invalid actors and redistrib
   while(g.actor!==null)g.act('fold');
   g.advance();
   assert.deepEqual(Cash.restore(JSON.parse(JSON.stringify(g))).result,g.result);
+});
+
+test('overcards weaken a pocket pair, and a shared pair is not two private pairs',()=>{
+  const strength=(hand,board)=>botStrength(parseCards(hand,[2]),parseCards(board,[3,4,5]));
+  const values=['2h 2c','Jh Jc','Qh Qc','Kh Kc'].map(h=>strength(h,'Qs Jd 7c'));
+  assert.ok(values[0]<.40 && values[1]>.8 && values[2]>.8 && values[3]>=.7);
+  const scores=['2h 2c','8h 8c','Jh Jc','Kh Kc'].map(h=>strength(h,'Qs Td 7c'));
+  assert.ok(scores[0]<scores[1] && scores[1]<scores[2] && scores[2]<scores[3]);
+  assert.ok(strength('2h 2c','Ah Ks Qd')<.4);
+  assert.ok(strength('2h 2c','Ah As 7d')<.5);
+  assert.ok(strength('Qc Qd','Ah As 7d')>strength('2h 2c','Ah As 7d'));
+  assert.ok(strength('Qc 9c','Kh Ks Qd')<strength('Qc 9c','Kh 9s Qd'));
+  const decision=botDecision({seat:1,cards:parseCards('2h 2c',[2]),board:parseCards('Ah Ks Qd',[3]),
+    pot:20,log:[{type:'street'},{seat:0,type:'bet'}],opponents:1,position:'BB',
+    legal:{price:10,toCall:10,min:20,max:100},profile:drawProfiles(1,()=>.99)[0],random:()=>.5});
+  assert.deepEqual(decision,['fold']);
+});
+
+test('weak offsuit opens are less frequent at cutoff and remain mixed on the button',()=>{
+  const profile=drawProfiles(1,()=>.35)[0];
+  function frequency(position,hand){
+    let raises=0;
+    for(let i=0;i<1000;i++){
+      const choice=botDecision({seat:1,cards:parseCards(hand,[2]),board:[],pot:3,log:[],opponents:2,position,
+        legal:{price:2,toCall:2,min:4,max:200},profile,random:()=>(i+.5)/1000});
+      if(choice[0]==='raise')raises++;
+    }
+    return raises;
+  }
+  const btn=frequency('BTN','Th 2c');
+  assert.ok(btn>frequency('CO','Th 2c') && btn<100);
+  assert.ok(frequency('BTN','3h 2c')<btn);
+});
+
+test('a folded second-highest contribution still matches the winning bet',()=>{
+  const game=new Cash(3);
+  game.act('raise',8);
+  game.act('raise',22);
+  game.act('fold');
+  game.act('fold');
+  game.advance();
+  assert.deepEqual(game.paid,[8,8,2]);
+  assert.equal(game.result.amount,18);
+  assert.deepEqual(game.stacks,[192,210,198]);
 });

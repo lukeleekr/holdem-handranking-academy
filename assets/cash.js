@@ -1,4 +1,4 @@
-import { best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261214f';
+import { newSession, validSession, best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261214g';
 
 export const streets = ['프리플롭','플롭','턴','리버'];
 export const sizes = [50,100,200];
@@ -38,6 +38,7 @@ export class Cash {
     this.bb=bb;
     this.random=random;
     this.ids=seats(n);
+    this.session=newSession();
     this.profiles=[null,...drawProfiles(n-1,random)];
     this.stacks=this.ids.map(()=>bb*2);
     this.number=0;
@@ -48,14 +49,18 @@ export class Cash {
     if (!state || !sizes.includes(state.bb) || ![2,3,4,5,6].includes(state.n)) return null;
     const g=Object.assign(Object.create(Cash.prototype),state,{random});
     try {
-      if (![g.stacks,g.initial,g.bets,g.paid,g.hole,g.folded,g.acted,g.profiles,g.ids].every(x=>x.length===g.n)
+      if (![g.stacks,g.initial,g.bets,g.paid,g.hole,g.folded,g.acted,g.profiles,g.ids].every(x=>Array.isArray(x)&&x.length===g.n)
         || g.ids.some((x,i)=>x!==i) || !Array.isArray(g.pending) || !Array.isArray(g.log)
         || g.board.length!==[0,3,4,5][g.street] || g.hole.some(h=>h.length!==2)
         || g.stacks.some(x=>!Number.isInteger(x)||x<0)
         || sum(g.initial)!==sum(g.stacks)+g.pot) return null;
       const cards=[...g.deck,...g.board,...g.hole.flat()];
       const chips=x=>Number.isSafeInteger(x)&&x>=0;
-      if(!Number.isInteger(g.street) || !g.ids.includes(g.button) || !g.log.length
+      if(!validSession(g.session) || !chips(g.number) || g.number<1
+        || !chips(g.lastRaise) || g.lastRaise<2 || g.lastRaise>Math.max(2,...g.initial)
+        || g.folded.some(x=>typeof x!=='boolean') || !g.live.length
+        || g.acted.some((x,i)=>x!==null && (!chips(x) || x>g.initial[i] || (!g.result && x!==g.bets[i])))
+        || !Number.isInteger(g.street) || !g.ids.includes(g.button) || !g.log.length
         || !Array.isArray(g.deck) || !Array.isArray(g.board)
         || cards.length!==52-g.street || new Set(cards).size!==cards.length
         || cards.some(c=>!Number.isInteger(c)||c<0||c>=52)

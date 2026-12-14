@@ -12,7 +12,7 @@ export function readFoley(bytes) {
 }
 let bank, loading;
 if (typeof window !== 'undefined' && typeof fetch === 'function') {
-  loading = fetch(new URL('./table-foley.wav?v=20261214f', import.meta.url))
+  loading = fetch(new URL('./table-foley.wav?v=20261214g', import.meta.url))
     .then(response => response.arrayBuffer())
     .then(bytes => { bank = readFoley(bytes); })
     .catch(() => { bank = null; })
@@ -134,7 +134,7 @@ export function actionCue(entry) {
 export function createTableSound(button, test, status) {
   const Audio = window.AudioContext || window.webkitAudioContext;
   let enabled = true, context, nextTime = 0, previousType, timeout;
-  let previewSource;
+  let previewSource, unlocking;
   let failure = '', testing = false;
   const playing = new Set(), buffers = new Map(), variants = new Map();
   try { enabled = localStorage.getItem(KEY) !== 'off'; } catch {}
@@ -179,6 +179,7 @@ export function createTableSound(button, test, status) {
       try { source.stop(); } catch {}
     }
     playing.clear();
+    unlocking = undefined;
     previewSource = undefined;
     nextTime = 0;
   }
@@ -227,6 +228,10 @@ export function createTableSound(button, test, status) {
         timeout = setTimeout(() => {
           if (ctx.state !== 'running') failed(ctx);
         }, 1500);
+        // Keep the first tap cue in the gesture, but never queue later bot
+        // actions while the audio clock is suspended.
+        unlocking = ctx;
+        queueMicrotask(() => { if (unlocking === ctx) unlocking = undefined; });
         ctx.resume().then(() => {
           if (ctx === context) draw();
         }, () => failed(ctx));
@@ -237,6 +242,8 @@ export function createTableSound(button, test, status) {
 
   function play(name) {
     if (!enabled || !name || !context || document.hidden) return;
+    if (context.state !== 'running' && unlocking !== context) return;
+    unlocking = undefined;
     try {
       if (previewSource) {
         previewSource.stop();

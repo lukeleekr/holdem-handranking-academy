@@ -1,9 +1,9 @@
-import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214f';
-import {cardLabel,handName} from './poker.js?v=20261214f';
-import {cardTile,mountHeadsUp} from './heads-up.js?v=20261214f';
-import {createHistory} from './hand-history.js?v=20261214f';
-import {coloredCards} from './card-suits.js?v=20261214f';
-import {actionCue} from './table-sound.js?v=20261214f';
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214g';
+import {cardLabel,handName} from './poker.js?v=20261214g';
+import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261214g';
+import {createHistory} from './hand-history.js?v=20261214g';
+import {coloredCards} from './card-suits.js?v=20261214g';
+import {actionCue} from './table-sound.js?v=20261214g';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
 const title=i=>i?'봇 '+i:'나';
@@ -129,7 +129,7 @@ export function mountTables(root,sound){
     box.className='cash-seat'+(!i?' cash-player':'')+(g.actor===i?' turn':'')+(g.folded[i]?' out':'')+(win?' paid':'');
     const last=g.log.findLast(e=>e.seat===i && e.street===g.street && e.type!=='refund');
     const label=g.folded[i]?'폴드':win?'수령 '+win:g.result?(show?handName(g.result.scores[i]):''):
-      !g.stacks[i]?'올인 '+g.paid[i]:g.actor===i?'● 차례'+(g.bets[i]?' · '+g.bets[i]:''):action(last)||'대기';
+      !g.stacks[i]?'올인 '+g.paid[i]:g.actor===i?'● 차례':action(last)||'대기';
     box.innerHTML='<strong>'+title(i)+' <span class="heads-up-position">'+g.position[i]+'</span></strong>';
     if(!i){
       const pair=document.createElement('div');
@@ -145,6 +145,11 @@ export function mountTables(root,sound){
     chips.append(g.stacks[i]+'칩');
     const move=document.createElement('small');move.textContent=label;
     box.append(chips,move);
+    if(!g.result){
+      const total=document.createElement('small');
+      total.textContent='라운드 합 '+g.bets[i];
+      box.append(total);
+    }
     return box;
   }
   function draw(reveal=0){
@@ -186,7 +191,6 @@ export function mountTables(root,sound){
     ui.raise.hidden=min===null;
     if(min===null)return;
     Object.assign(ui.amount,{min,max,value:min});
-    ui['amount-label'].textContent=price?'이번 라운드에 낼 총액':'베팅 금액';
     ui['raise-button'].textContent=price?'레이즈':'베팅';
     ui.range.textContent=min+'~'+max+'칩';
     const values=[price+Math.round((g.pot+toCall)/2),price+g.pot+toCall,max];
@@ -197,6 +201,7 @@ export function mountTables(root,sound){
     preset();
   }
   function preset(key){
+    showAdditional(ui,g.bets[0]);
     presets.forEach(k=>ui[k].setAttribute('aria-pressed',String(key===k)));
   }
   for(const key of presets)ui[key].onclick=()=>{ui.amount.value=ui[key].value;preset(key);};
@@ -272,7 +277,7 @@ export function mountTables(root,sound){
       } catch {}
     }
     if(!g){
-      g=new Cash(n,bb);g.session=crypto.randomUUID();save();sound.play('deal');
+      g=new Cash(n,bb);save();sound.play('deal');
     } else if(g.result)history.save(record(g)).then(refresh);
     records=[];day.replaceChildren();report();refresh();
     draw();schedule();

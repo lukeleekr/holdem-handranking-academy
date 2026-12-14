@@ -64,6 +64,14 @@ export function handName(score) {
     '플러시', '풀하우스', '포카드', '스트레이트 플러시'][category];
 }
 
+// A fresh identifier for history keys, including LAN previews without randomUUID.
+export function newSession() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+}
+export const validSession = id => typeof id === 'string' &&
+  /^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(id);
+
 export const STARTING_STACK = 100;
 const SMALL_BLIND = 1;
 const BIG_BLIND = 2;
@@ -100,7 +108,8 @@ export class HeadsUp {
   static restore(saved, random = Math.random) {
     if (!saved || !HAND_STATE.every(key => Object.hasOwn(saved, key))) return null;
     const { number, button, actor, street, board, deck, hole, stacks, startingStacks, bets, pending, log, result } = saved;
-    if (!Number.isInteger(number) || number < 1 || ![0, 1].includes(button)
+    if (!Number.isSafeInteger(saved.lastRaise) || saved.lastRaise < BIG_BLIND
+        || !Number.isInteger(number) || number < 1 || ![0, 1].includes(button)
         || ![0, 1, null].includes(actor) || !Number.isInteger(street) || !STREETS[street]
         || ![board, deck, hole, stacks, startingStacks, bets, pending, log].every(Array.isArray)
         || board.length !== [0, 3, 4, 5][street] || hole.length !== 2
@@ -335,8 +344,9 @@ export function botDecision({seat, cards, board, pot, log, opponents, position, 
       // Open wider on the button and isolate limpers. Some opponents limp behind.
       if (!value && unopened && late) {
         // A weak offsuit hand should only rarely steal, even for a loose player.
-        const playability = Math.max(.05, Math.min(1, (strength-.25)/.25));
-        chance = steal*playability;
+        const playability = Math.max(0, Math.min(1, (strength-.25)/.25));
+        // The cutoff still has the button to act. Discount marginal opens.
+        chance = steal * Math.max(.05, playability ** 2) * (position === 'CO' ? .7 : 1);
       } else if (!value) {
         chance = agg*(strength >= threshold ? .55 : .11);
       }
@@ -396,8 +406,22 @@ export function botStrength(cards, board) {
     || (category === 1 && shared.includes(2));
   if (!kickerOnly) {
     if (category >= 3) return Math.min(1, 0.78 + category * 0.03);
-    if (category === 2) return 0.76;
-    if (category === 1) return ranks.includes(Math.max(...boardRanks)) || ranks[0] === ranks[1] ? 0.72 : 0.52;
+    if (category === 2 && !shared.includes(2)) return 0.76;
+    if (category === 1 || category === 2) {
+      // Rank the pair supplied by our hand against the other board ranks.
+      // A shared pair does not by itself turn a weak pocket pair into value.
+      const pocket = ranks[0] === ranks[1];
+      const pair = pocket ? ranks[0] : ranks.find(r => counts.get(r) === 1);
+      const higher = [...counts.keys()].filter(r => r > pair).length;
+      if (category === 2) {
+        const higherSingles = [...counts].filter(([r,n]) => n === 1 && r > pair).length;
+        if (!higherSingles) return higher ? 0.62 : 0.70;
+        return pocket ? 0.38 : 0.50;
+      }
+      if (!higher) return 0.72;
+      if (!pocket) return 0.52;
+      return higher === 1 ? 0.50 : higher === 2 ? 0.40 : 0.32;
+    }
   }
   const suits = [0, 0, 0, 0];
   for (const card of [...cards, ...board]) suits[card & 3]++;
