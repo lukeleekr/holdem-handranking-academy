@@ -1,7 +1,7 @@
-import { actionCue } from './table-sound.js?v=20261214g';
-import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261214g';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261214g';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261214g';
+import { actionCue } from './table-sound.js?v=20261216a';
+import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261216a';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261216a';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261216a';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -40,7 +40,7 @@ export function cardTile(card) {
   return tile;
 }
 
-export function mountHeadsUp(root, sound, delayFor) {
+export function mountHeadsUp(root, sound, delayFor, showBlinds) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -115,6 +115,7 @@ export function mountHeadsUp(root, sound, delayFor) {
   }
 
   function startPresentation(animate = true) {
+    showBlinds(game,saveProgress);
     els.table.dataset.turn = 'dealing';
     if (animate && canPlay()) {
       sound.stop();
@@ -318,7 +319,7 @@ export function mountHeadsUp(root, sound, delayFor) {
     if (busy || !game.result) return;
     sound.unlock();
     if (game.stacks.includes(0)) {
-      game = new HeadsUp();
+      game = new HeadsUp(Math.random, !!game.nextLevel);
       session = newSession();
     } else {
       game.startHand();
@@ -354,6 +355,7 @@ export function mountHeadsUp(root, sound, delayFor) {
   startPresentation(!restored);
   return visible => {
     active = visible;
+    if (visible) showBlinds(game,saveProgress);
     if (!visible) sound.release();
     resumeBot();
   };

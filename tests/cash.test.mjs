@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Cash,settle,handStats} from '../assets/cash.js';
-import {HeadsUp,botDecision,drawProfiles,botStrength,parseCards} from '../assets/poker.js';
+import {HeadsUp,setLevels,botDecision,drawProfiles,botStrength,parseCards} from '../assets/poker.js';
 const sum=a=>a.reduce((x,y)=>x+y,0);
 function seeded(seed){
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -268,4 +268,60 @@ test('a folded second-highest contribution still matches the winning bet',()=>{
   assert.deepEqual(game.paid,[8,8,2]);
   assert.equal(game.result.amount,18);
   assert.deepEqual(game.stacks,[192,210,198]);
+});
+
+test('20-hand levels survive reload and scale bets in every game',()=>{
+  for(let n=1;n<=6;n++){
+    let g=n===1?new HeadsUp(seeded(n),true):new Cash(n,200,seeded(n),true);
+    for(let h=1;h<=41;h++){
+      const bb=h<=20?2:h<=40?4:8;
+      assert.equal(g.number,h);
+      assert.equal(g.bigBlind,bb);
+      assert.deepEqual(g.log.slice(0,2).map(e=>e.delta??e.amount),[bb/2,bb]);
+      assert.equal(g.legal().min,bb*2);
+      if(h===41){
+        while(!g.street && g.actor!==null)assert.ok(g.act(g.legal().toCall?'call':'check'));
+        if(n!==1)assert.ok(g.advance());
+        assert.equal(g.legal().min,bb);
+        break;
+      }
+      while(g.actor!==null)assert.ok(g.act('fold'));
+      if(n!==1)assert.ok(g.advance());
+      if(h===20 || h===40){
+        g=n===1?HeadsUp.restore(JSON.parse(JSON.stringify(g.snapshot()))):Cash.restore(JSON.parse(JSON.stringify(g)));
+        assert.ok(g);
+      }
+      assert.ok(n===1?g.startHand():g.start());
+    }
+  }
+});
+test('old saves stay fixed, toggles leave posted chips unchanged, short BB posts all in',()=>{
+  const g=new Cash(3);
+  const old=JSON.parse(JSON.stringify(g));
+  delete old.bigBlind;delete old.nextLevel;
+  const restored=Cash.restore(old);
+  assert.equal(restored.bigBlind,2);
+  assert.equal(restored.nextLevel,null);
+  assert.equal(Cash.restore({...old,bigBlind:3}),null);
+  assert.equal(Cash.restore({...old,nextLevel:1}),null);
+  setLevels(g,true);
+  assert.equal(g.nextLevel,21);
+  assert.equal(g.pot,3);
+  while(g.actor!==null)g.act('fold');
+  g.advance();
+  setLevels(g,true);
+  assert.equal(g.nextLevel,22);
+  g.number=21;
+  g.stacks[0]=1;
+  g.start();
+  assert.deepEqual(g.bets,[1,0,2]);
+  assert.equal(g.legal().price,4);
+  setLevels(g,false);
+  assert.equal(g.nextLevel,null);
+  assert.equal(g.bigBlind,4);
+  assert.ok(g.act('call'));
+  assert.ok(g.act('call'));
+  g.advance();
+  assert.equal(g.legal().min,4);
+  assert.ok(Cash.restore(JSON.parse(JSON.stringify(g))));
 });

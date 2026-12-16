@@ -1,4 +1,4 @@
-import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261214g';
+import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261216a';
 
 const NAMES = ['나', '봇'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
@@ -43,6 +43,7 @@ export function handRecord(game, session, finishedAt = Date.now()) {
   const lines = [
     `=== 핸드 ${game.number} · ${stamp} KST ===`,
     `핸드 ID ${id}`,
+    `블라인드 ${game.bigBlind/2}/${game.bigBlind}칩`,
     `시작 스택 ${showStack(game.startingStacks)}`,
     `내 카드 ${cardsText(game.hole[0])}`,
     '',
@@ -130,7 +131,7 @@ export function historyText(day, records) {
   const { match, allIn, chips } = dailySummary(records);
   return [
     '홀덤, 한 수씩 · 1대1 노리밋 텍사스 홀덤',
-    `${day} (한국시간) · 블라인드 1/2칩 · ${records.length}핸드`,
+    `${day} (한국시간) · ${records.length}핸드`,
     `100칩 매치 ${match} · 각 100칩 올인 ${allIn} · 칩 손익 ${chips}`,
     ...records.map(record => record.text)
   ].join('\n\n') + '\n';

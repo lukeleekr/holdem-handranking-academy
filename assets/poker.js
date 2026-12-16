@@ -73,8 +73,29 @@ export const validSession = id => typeof id === 'string' &&
   /^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(id);
 
 export const STARTING_STACK = 100;
-const SMALL_BLIND = 1;
+
 const BIG_BLIND = 2;
+const LEVEL_LENGTH = 20;
+// Keep even a very long practice session within safe integer arithmetic.
+const MAX_BLIND = 2 ** 40;
+export function validBlinds(g) {
+  const bb = g.bigBlind ?? BIG_BLIND;
+  return Number.isSafeInteger(bb) && bb >= BIG_BLIND && bb <= MAX_BLIND
+    && Number.isInteger(Math.log2(bb))
+    && (g.nextLevel == null || (Number.isSafeInteger(g.nextLevel)
+      && g.nextLevel > g.number && g.nextLevel <= g.number + LEVEL_LENGTH + (g.result ? 1 : 0)));
+}
+export function setLevels(g, enabled) {
+  g.nextLevel = enabled && g.bigBlind < MAX_BLIND
+    ? g.number + LEVEL_LENGTH + (g.result ? 1 : 0) : null;
+}
+export function beginHand(g) {
+  g.number++;
+  if (g.number === g.nextLevel) {
+    g.bigBlind *= 2;
+    g.nextLevel = g.bigBlind < MAX_BLIND ? g.number + LEVEL_LENGTH : null;
+  }
+}
 const STREETS = ['프리플롭', '플롭', '턴', '리버'];
 const other = seat => 1 - seat;
 const HAND_STATE = [
@@ -92,7 +113,9 @@ export function shuffledDeck(random = Math.random) {
 }
 
 export class HeadsUp {
-  constructor(random = Math.random) {
+  constructor(random = Math.random, levels = false) {
+    this.bigBlind = BIG_BLIND;
+    this.nextLevel = levels ? LEVEL_LENGTH + 1 : null;
     this.random = random;
     this.number = 0;
     this.button = 1;
@@ -102,13 +125,13 @@ export class HeadsUp {
   }
 
   snapshot() {
-    return { ...Object.fromEntries(HAND_STATE.map(key => [key, this[key]])), profile: this.profile };
+    return { bigBlind:this.bigBlind, nextLevel:this.nextLevel, ...Object.fromEntries(HAND_STATE.map(key => [key, this[key]])), profile: this.profile };
   }
 
   static restore(saved, random = Math.random) {
-    if (!saved || !HAND_STATE.every(key => Object.hasOwn(saved, key))) return null;
+    if (!saved || !validBlinds(saved) || !HAND_STATE.every(key => Object.hasOwn(saved, key))) return null;
     const { number, button, actor, street, board, deck, hole, stacks, startingStacks, bets, pending, log, result } = saved;
-    if (!Number.isSafeInteger(saved.lastRaise) || saved.lastRaise < BIG_BLIND
+    if (!Number.isSafeInteger(saved.lastRaise) || saved.lastRaise < (saved.bigBlind ?? BIG_BLIND)
         || !Number.isInteger(number) || number < 1 || ![0, 1].includes(button)
         || ![0, 1, null].includes(actor) || !Number.isInteger(street) || !STREETS[street]
         || ![board, deck, hole, stacks, startingStacks, bets, pending, log].every(Array.isArray)
@@ -119,6 +142,8 @@ export class HeadsUp {
         || (actor === null ? !Array.isArray(result?.scores) : result !== null)) return null;
     const game = Object.create(HeadsUp.prototype);
     for (const key of HAND_STATE) game[key] = saved[key];
+    game.bigBlind = saved.bigBlind ?? BIG_BLIND;
+    game.nextLevel = saved.nextLevel ?? null;
     game.random = random;
     game.profile = restoreProfile(saved.profile,random);
     return game;
@@ -127,7 +152,7 @@ export class HeadsUp {
   startHand() {
     if (this.actor !== undefined && !this.result) return false;
     if (this.stacks.includes(0)) return false;
-    this.number++;
+    beginHand(this);
     this.startingStacks = [...this.stacks];
     this.button = other(this.button);
     this.deck = shuffledDeck(this.random);
@@ -143,10 +168,10 @@ export class HeadsUp {
     this.bets = [0, 0];
     this.result = null;
     this.log = [];
-    this.lastRaise = BIG_BLIND;
-    this.pay(this.button, Math.min(this.stacks[this.button], SMALL_BLIND));
+    this.lastRaise = this.bigBlind;
+    this.pay(this.button, Math.min(this.stacks[this.button], this.bigBlind / 2));
     this.record({ type: 'blind', seat: this.button, amount: this.bets[this.button], blind: 'SB' });
-    this.pay(other(this.button), Math.min(this.stacks[other(this.button)], BIG_BLIND));
+    this.pay(other(this.button), Math.min(this.stacks[other(this.button)], this.bigBlind));
     this.record({ type: 'blind', seat: other(this.button), amount: this.bets[other(this.button)], blind: 'BB' });
     this.progress([this.button, other(this.button)]);
     return true;
@@ -231,7 +256,7 @@ export class HeadsUp {
     while (this.street < STREETS.length - 1) {
       this.street++;
       this.bets = [0, 0];
-      this.lastRaise = BIG_BLIND;
+      this.lastRaise = this.bigBlind;
       this.deck.pop(); // Burn one card before every street.
       const cards = Array.from({ length: this.street === 1 ? 3 : 1 }, () => this.deck.pop());
       this.board.push(...cards);
@@ -275,7 +300,7 @@ export class HeadsUp {
   actForBot() {
     if (this.actor !== 1) return;
     const [action, target] = botDecision({
-      seat:1, cards:this.hole[1], board:this.board, pot:this.pot, log:this.log,
+      bigBlind:this.bigBlind, seat:1, cards:this.hole[1], board:this.board, pot:this.pot, log:this.log,
       opponents:1, position:this.button === 1 ? 'BTN/SB' : 'BB',
       legal:this.legal(), profile:this.profile, random:this.random
     });
@@ -317,7 +342,7 @@ export function restoreProfile(saved, random) {
 }
 
 // Only the acting seat's hand and public information enter the decision.
-export function botDecision({seat, cards, board, pot, log, opponents, position, legal, profile, random}) {
+export function botDecision({bigBlind = BIG_BLIND, seat, cards, board, pot, log, opponents, position, legal, profile, random}) {
   const {price,toCall,min,max} = legal;
   const {tight,agg,bluff,size,steal,defend,cbet,trap} = profile;
   const pre = board.length === 0;
@@ -330,9 +355,9 @@ export function botDecision({seat, cards, board, pot, log, opponents, position, 
   const raises = round.filter(e => e.type === 'bet' || e.type === 'raise');
   const limps = round.filter(e => e.type === 'call').length;
   const unopened = pre && !raises.length && !limps;
-  const defense = pre && position === 'BB' && raises.length === 1 && price <= 7;
+  const defense = pre && position === 'BB' && raises.length === 1 && price <= 3.5*bigBlind;
   const threshold = (pre ? .37 : .23) + tight + extra*.023 - (late ? .06 : 0)
-    + pressure*(pre ? .46 : .8) + (pre ? Math.min(.25,Math.max(0,price-2)*.016) : 0)
+    + pressure*(pre ? .46 : .8) + (pre ? Math.min(.25,Math.max(0,price*2/bigBlind-2)*.016) : 0)
     - (defense ? defend : 0);
   const value = strength > (pre ? .6 : .64) + tight*.45 + extra*.013;
   const premium = strength >= (pre ? .86 : .84);
@@ -371,8 +396,8 @@ export function botDecision({seat, cards, board, pot, log, opponents, position, 
   if (min !== null && (premium || canBluff || (value && strength >= threshold))
       && random() < Math.min(.97,chance)) {
     const fraction = size*(.68+.64*random());
-    const target = pre && price === BIG_BLIND
-      ? BIG_BLIND*(1.5+fraction*1.8+limps*.8)
+    const target = pre && price === bigBlind
+      ? bigBlind*(1.5+fraction*1.8+limps*.8)
       : price+(pot+toCall)*fraction;
     return ['raise', Math.max(min,Math.min(max,Math.round(target)))];
   }

@@ -1,9 +1,9 @@
-import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261214g';
-import {cardLabel,handName} from './poker.js?v=20261214g';
-import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261214g';
-import {createHistory} from './hand-history.js?v=20261214g';
-import {coloredCards} from './card-suits.js?v=20261214g';
-import {actionCue} from './table-sound.js?v=20261214g';
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261216a';
+import {setLevels,cardLabel,handName} from './poker.js?v=20261216a';
+import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261216a';
+import {createHistory} from './hand-history.js?v=20261216a';
+import {coloredCards} from './card-suits.js?v=20261216a';
+import {actionCue} from './table-sound.js?v=20261216a';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
 const title=i=>i?'봇 '+i:'나';
@@ -33,7 +33,7 @@ function record(g){
   const stamp=clock.format(g.finished);
   const stats=handStats(g);
   const text=[
-    '핸드 '+g.number+' · '+stamp+' KST · '+g.n+'인 '+g.bb+'BB · 블라인드 1/2칩',
+    '핸드 '+g.number+' · '+stamp+' KST · '+g.n+'인 '+g.bb+'BB 시작 · 블라인드 '+g.bigBlind/2+'/'+g.bigBlind+'칩',
     ...g.ids.map(i=>title(i)+' '+g.position[i]+' · '+g.initial[i]+'칩'),
     '내 카드 '+cards(g.hole[0]),'프리플롭',...g.log.map(line),
     ...(g.result.showdown?g.live.map(i=>title(i)+' '+cards(g.hole[i])+' '+handName(g.result.scores[i])):[]),
@@ -73,6 +73,19 @@ export function mountTables(root,sound){
   const ui=Object.fromEntries([...controls.querySelectorAll('[data-game]')].map(x=>[x.dataset.game,x]));
   const presets=['half-pot','full-pot','max'];
   let g,legacy,visible=true,timer,records=[],revision=0;
+  const levels=el('blindLevels');
+  function showBlinds(game,persist){
+    const bb=game.bigBlind;
+    el('blindInfo').textContent='블라인드 '+bb/2+'/'+bb+'칩';
+    levels.checked=!!game.nextLevel;
+    el('blindNext').textContent=game.nextLevel
+      ? '#'+game.nextLevel+'부터 '+bb+'/'+bb*2+'칩' : '현재 금액 고정';
+    levels.onchange=()=>{
+      setLevels(game,levels.checked);
+      persist();
+      showBlinds(game,persist);
+    };
+  }
   const onTable=()=>visible && !document.hidden && g;
   function save(){
     try {
@@ -86,7 +99,7 @@ export function mountTables(root,sound){
     const total=group.reduce((a,r)=>a+r.net,0);
     el('cashExport').disabled=!group.length;
     day.disabled=!records.length;
-    el('cashInfo').textContent=g.n+'인 · '+g.bb+'BB · 한국시간 기준'+(rows.length?' · '+rows.length+'핸드 · '+signed(total)+'칩':' · 완료한 핸드가 없습니다.');
+    el('cashInfo').textContent=g.n+'인 · '+g.bb+'BB 시작 · 한국시간 기준'+(rows.length?' · '+rows.length+'핸드 · '+signed(total)+'칩':' · 완료한 핸드가 없습니다.');
     const table=el('cashReport');
     table.replaceChildren();
     if(!rows.length)return;
@@ -153,6 +166,7 @@ export function mountTables(root,sound){
     return box;
   }
   function draw(reveal=0){
+    showBlinds(g,save);
     const top=g.n>=5?g.ids.slice(2,-1):g.ids.slice(1);
     const bottom=g.n>=5?[1,0,g.n-1]:[0];
     el('cashSeats').replaceChildren(...top.map(seat));
@@ -178,7 +192,7 @@ export function mountTables(root,sound){
     if(g.result){
       const net=handStats(g).net;
       ui.status.textContent=awards(g)+'\n내 손익 '+signed(net)+'칩';
-      ui.next.textContent=g.stacks[0]?'다음 핸드':'다시 입장 · '+g.bb+'BB';
+      ui.next.textContent=g.stacks[0]?'다음 핸드':'다시 입장 · '+g.bb*2+'칩';
       return;
     }
     const last=g.log.at(-1);
@@ -264,7 +278,7 @@ export function mountTables(root,sound){
     try { localStorage.setItem(PREF,JSON.stringify([count.value,depth.value])); } catch {}
     if(old){
       g=null;
-      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound,delayFor);else legacy(true);
+      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound,delayFor,showBlinds);else legacy(true);
       return;
     }
     legacy?.(false);
@@ -277,7 +291,7 @@ export function mountTables(root,sound){
       } catch {}
     }
     if(!g){
-      g=new Cash(n,bb);save();sound.play('deal');
+      g=new Cash(n,bb,Math.random,fresh && levels.checked);save();sound.play('deal');
     } else if(g.result)history.save(record(g)).then(refresh);
     records=[];day.replaceChildren();report();refresh();
     draw();schedule();

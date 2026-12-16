@@ -1,4 +1,4 @@
-import { newSession, validSession, best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261214g';
+import { beginHand, validBlinds, setLevels, newSession, validSession, best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261216a';
 
 export const streets = ['프리플롭','플롭','턴','리버'];
 export const sizes = [50,100,200];
@@ -32,7 +32,7 @@ export function settle(paid, scores, button) {
 }
 
 export class Cash {
-  constructor(n=6,bb=100,random=Math.random) {
+  constructor(n=6,bb=100,random=Math.random,levels=false) {
     if (!Number.isInteger(n)||n<2||n>6||!sizes.includes(bb)) throw RangeError('Table size');
     this.n=n;
     this.bb=bb;
@@ -42,12 +42,17 @@ export class Cash {
     this.profiles=[null,...drawProfiles(n-1,random)];
     this.stacks=this.ids.map(()=>bb*2);
     this.number=0;
+    this.bigBlind=2;
+    this.nextLevel=null;
     this.button=n-1;
     this.start();
+    if(levels)setLevels(this,true);
   }
   static restore(state,random=Math.random) {
     if (!state || !sizes.includes(state.bb) || ![2,3,4,5,6].includes(state.n)) return null;
     const g=Object.assign(Object.create(Cash.prototype),state,{random});
+    if(g.bigBlind===undefined)g.bigBlind=2;
+    if(g.nextLevel===undefined)g.nextLevel=null;
     try {
       if (![g.stacks,g.initial,g.bets,g.paid,g.hole,g.folded,g.acted,g.profiles,g.ids].every(x=>Array.isArray(x)&&x.length===g.n)
         || g.ids.some((x,i)=>x!==i) || !Array.isArray(g.pending) || !Array.isArray(g.log)
@@ -56,8 +61,8 @@ export class Cash {
         || sum(g.initial)!==sum(g.stacks)+g.pot) return null;
       const cards=[...g.deck,...g.board,...g.hole.flat()];
       const chips=x=>Number.isSafeInteger(x)&&x>=0;
-      if(!validSession(g.session) || !chips(g.number) || g.number<1
-        || !chips(g.lastRaise) || g.lastRaise<2 || g.lastRaise>Math.max(2,...g.initial)
+      if(!validBlinds(g) || !g.bigBlind || !validSession(g.session) || !chips(g.number) || g.number<1
+        || !chips(g.lastRaise) || g.lastRaise<g.bigBlind || g.lastRaise>Math.max(g.bigBlind,...g.initial)
         || g.folded.some(x=>typeof x!=='boolean') || !g.live.length
         || g.acted.some((x,i)=>x!==null && (!chips(x) || x>g.initial[i] || (!g.result && x!==g.bets[i])))
         || !Number.isInteger(g.street) || !g.ids.includes(g.button) || !g.log.length
@@ -84,7 +89,7 @@ export class Cash {
   order(first){return this.ids.map(i=>(first+i)%this.n);}
   start(){
     if (this.number && !this.result) return false;
-    this.number++;
+    beginHand(this);
     this.button=(this.button+1)%this.n;
     this.stacks=this.stacks.map(x=>x||this.bb*2);
     this.initial=[...this.stacks];
@@ -95,8 +100,8 @@ export class Cash {
     this.paid=this.ids.map(()=>0); this.folded=this.ids.map(()=>false);
     this.resetRound();
     const sb=(this.button+(this.n===2?0:1))%this.n, big=(sb+1)%this.n;
-    this.pay(sb,Math.min(1,this.stacks[sb]),'SB');
-    this.pay(big,Math.min(2,this.stacks[big]),'BB');
+    this.pay(sb,Math.min(this.bigBlind/2,this.stacks[sb]),'SB');
+    this.pay(big,Math.min(this.bigBlind,this.stacks[big]),'BB');
     this.pending=this.order(big+1);
     this.filter();
     return true;
@@ -104,7 +109,7 @@ export class Cash {
   resetRound(){
     this.bets=this.ids.map(()=>0);
     this.acted=this.ids.map(()=>null);
-    this.lastRaise=2;
+    this.lastRaise=this.bigBlind;
   }
   pay(seat,delta,type){
     this.stacks[seat]-=delta;
@@ -120,7 +125,7 @@ export class Cash {
   legal(){
     if(this.actor===null) return null;
     const i=this.actor;
-    const price=Math.max(!this.street && this.active.length>1 ? 2 : 0,...this.bets);
+    const price=Math.max(!this.street && this.active.length>1 ? this.bigBlind : 0,...this.bets);
     const max=this.bets[i]+this.stacks[i];
     const toCall=Math.min(this.stacks[i],price-this.bets[i]);
     const reopened=this.acted[i]===null || price-this.acted[i]>=this.lastRaise;
@@ -176,7 +181,7 @@ export class Cash {
     const i=this.actor;
     if(!i) return false;
     return this.act(...botDecision({
-      seat:i, cards:this.hole[i], board:this.board, pot:this.pot, log:this.log,
+      bigBlind:this.bigBlind, seat:i, cards:this.hole[i], board:this.board, pot:this.pot, log:this.log,
       opponents:this.live.length-1, position:this.position[i], legal:this.legal(),
       profile:this.profiles[i], random:this.random
     }));
