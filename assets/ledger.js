@@ -1,6 +1,6 @@
-import {Cash,sizes} from './cash.js?v=20261217a';
-import {HeadsUp,validSession} from './poker.js?v=20261217a';
-import {handRecord} from './hand-history.js?v=20261217a';
+import {Cash,sizes} from './cash.js?v=20261217b';
+import {HeadsUp,validSession} from './poker.js?v=20261217b';
+import {handRecord} from './hand-history.js?v=20261217b';
 
 const signed=n=>(n>0?'+':'')+n.toLocaleString('ko-KR');
 const roomName=room=>room==='legacy'?'기존 1대1':room.replace('-','인 · ')+'BB';

@@ -1,7 +1,8 @@
-import { actionCue } from './table-sound.js?v=20261217a';
-import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261217a';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261217a';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261217a';
+import {setupRaise,layHand,transfer} from './club.js?v=20261217b';
+import { actionCue } from './table-sound.js?v=20261217b';
+import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261217b';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261217b';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261217b';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -43,6 +44,7 @@ export function cardTile(card) {
 export function mountHeadsUp(root, sound, delayFor, showBlinds, history = createHistory()) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
+  const resetRaise=setupRaise(els);
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const wait = event => new Promise(resolve => setTimeout(resolve, delayFor(event)));
   let saved = null;
@@ -136,6 +138,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
     els['player-position'].textContent = game.button === 0 ? 'BTN · SB' : 'BB';
     els['bot-position'].textContent = game.button === 1 ? 'BTN · SB' : 'BB';
     els['player-cards'].replaceChildren(...game.hole[0].map(cardTile));
+    layHand(els['player-cards'],els.table,session+'/'+game.number,false);
     els['bot-cards'].replaceChildren(cardTile(undefined), cardTile(undefined));
     els.board.replaceChildren(...Array.from({ length: 5 }, () => cardTile(null)));
     els['bot-action'].hidden = true;
@@ -177,15 +180,9 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       showBalances(entry.stacks, entry.pot);
       const delta = entry.pot - shownPot;
       shownPot = entry.pot;
-      if (animate && delta > 0 && entry.type !== 'blind' && !motion.matches) {
-        const chip = document.createElement('span');
-        chip.className = 'heads-up-chip';
-        chip.dataset.from = entry.seat === 1 ? 'bot' : 'player';
-        chip.textContent = `+${delta}`;
-        els['chip-motion'].replaceChildren(chip);
-        chip.addEventListener('animationend', () => chip.remove(), { once: true });
-      }
-
+      if(animate && canPlay() && (entry.type==='fold'||(delta>0 && entry.type!=='blind')))
+        transfer(els.table,entry.seat,entry.type);
+      if(entry.type==='fold' && entry.seat===0)els['player-cards'].classList.add('mucked');
       if (entry.type === 'street') {
         street = entry.street;
         els.table.dataset.turn = 'dealing';
@@ -250,6 +247,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       els.status.textContent = resultText(game.result);
       if (animate && canPlay()) {
         const { winner } = game.result;
+        for(const seat of winner===null?[0,1]:[winner])transfer(els.table,seat,'award');
         sound.play(winner === null ? 'split' : winner === 0 ? 'win' : 'loss');
       }
       els.next.textContent = game.stacks.includes(0) ? `새 게임 · 각 ${STARTING_STACK}칩` : '다음 핸드';
@@ -268,6 +266,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       els.fold.hidden = options.toCall === 0;
       els.match.textContent = options.toCall ? `콜 ${options.toCall}칩` : '체크';
       els.raise.hidden = options.min === null;
+      resetRaise(options.price);
       if (options.min !== null) showRaiseControls(options);
       els.actions.hidden = false;
     }

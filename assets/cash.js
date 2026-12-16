@@ -1,4 +1,4 @@
-import { beginHand, validBlinds, setLevels, newSession, validSession, best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261217a';
+import { beginHand, validBlinds, setLevels, newSession, validSession, best, shuffledDeck, drawProfiles, restoreProfile, botDecision } from './poker.js?v=20261217b';
 
 export const streets = ['프리플롭','플롭','턴','리버'];
 export const sizes = [50,100,200];

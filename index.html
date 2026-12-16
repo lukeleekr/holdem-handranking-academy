@@ -21,8 +21,9 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/card-suits.css?v=20261217a">
-<link rel="stylesheet" href="./assets/app.css?v=20261217a">
+<link rel="stylesheet" href="./assets/card-suits.css?v=20261217b">
+<link rel="stylesheet" href="./assets/app.css?v=20261217b">
+<link rel="stylesheet" href="./assets/club.css?v=20261217b">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -64,7 +65,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 6h1a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H8"/><rect x="3" y="3" width="13" height="16" rx="2"/><path d="m9.5 7.5 3 3.5-3 3.5-3-3.5z"/></svg>
     <span>게임하기</span>
   </a>
-  <a href="./academy.html?v=20261217a" data-tab="academy">
+  <a href="./academy.html?v=20261217b" data-tab="academy">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
     <span>아카데미</span>
   </a>
@@ -200,7 +201,7 @@
         <div class="rmatrix" id="rmatrix" aria-hidden="true"></div>
         <div class="range-read" id="rangeRead"></div>
         <p class="small muted" style="margin:10px 0 0">100BB 캐시 게임, 앤티 없음, 상대도 표준적인 레인지로 칠 때의 <b>연습용 단순화</b>입니다. 실제 선택은 상대 성향·스택·앤티에 따라 달라집니다.</p>
-        <p class="small" style="margin:8px 0 0"><a href="./academy.html?v=20261217a">핸드 랭킹 아카데미</a>에서 G1~G8 그룹 매트릭스로 같은 169칸을 훈련할 수 있습니다.</p>
+        <p class="small" style="margin:8px 0 0"><a href="./academy.html?v=20261217b">핸드 랭킹 아카데미</a>에서 G1~G8 그룹 매트릭스로 같은 169칸을 훈련할 수 있습니다.</p>
       </div>
     </section>
 
@@ -319,17 +320,39 @@
     <p class="foot">숫자는 표준 52장 덱, 노리밋 홀덤, 상대 카드를 모르는 상태의 계산입니다. 상대의 레인지가 좁으면 실제 승률은 더 낮아집니다.</p>
   </section>
   <section id="view-play" class="view wrap heads-up" hidden aria-labelledby="headsUpTitle">
-    <div class="heads-up-heading">
-      <div>
-        <h1 id="headsUpTitle">6인 홀덤</h1>
-        <span class="small muted" id="blindInfo">블라인드 1/2칩</span>
-      </div>
+    <div class="club-bar">
+      <a href="#/home" aria-label="홈으로">‹</a>
+      <h1 id="headsUpTitle">6인 홀덤</h1>
+      <span id="blindInfo">블라인드 1/2칩</span>
+      <button id="openLedger" aria-controls="ledger" aria-expanded="false">기록</button>
+      <button id="openSettings" aria-controls="clubSettings" aria-expanded="false">설정</button>
+    </div>
+    <div id="clubSettings" hidden>
+    <div class="cash-config">
+      <select id="cashCount" aria-label="테이블 인원">
+        <option value="6">6인</option><option value="5">5인</option>
+        <option value="4">4인</option><option value="3">3인</option>
+        <option value="2">2인</option><option value="legacy">기존 1대1</option>
+      </select>
+      <select id="cashDepth" aria-label="시작 스택">
+        <option value="50">50BB</option><option value="100" selected>100BB</option><option value="200">200BB</option>
+      </select>
+      <select id="tableSpeed" aria-label="진행 속도">
+        <option value="slow" selected>천천히</option><option value="normal">보통</option><option value="fast">빠르게</option>
+      </select>
+      <button class="btn small" id="cashNew">새 테이블</button>
+    </div>
+    <div class="small" style="display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-bottom:6px">
+      <label style="display:flex;align-items:center;gap:6px;min-height:40px"><input type="checkbox" id="blindLevels" style="width:18px;height:18px;margin:0">20핸드마다 2배</label>
+      <span class="muted" id="blindNext" aria-live="polite"></span>
+    </div>
       <div class="table-sound">
         <button type="button" class="btn" data-game="sound-test">소리 테스트</button>
         <button type="button" class="btn" data-game="sound" aria-label="게임 효과음" aria-pressed="true">효과음 끄기</button>
       </div>
+      <p class="small muted sound-status" data-game="sound-status" role="status" hidden></p>
+      <p class="small muted" style="margin:6px 0">내 카드를 탭하면 덮거나 펼칩니다. 덮은 카드를 길게 누르면 잠깐 들춰볼 수 있어요.</p>
     </div>
-    <p class="small muted sound-status" data-game="sound-status" role="status" hidden></p>
 
     <details class="card ledger" id="ledger">
       <summary>전체 기록 · 기간별 손익 <span id="ledgerCount"></span></summary>
@@ -355,24 +378,6 @@
       </div>
       <div id="ledgerDays"></div>
     </details>
-    <div class="cash-config">
-      <select id="cashCount" aria-label="테이블 인원">
-        <option value="6">6인</option><option value="5">5인</option>
-        <option value="4">4인</option><option value="3">3인</option>
-        <option value="2">2인</option><option value="legacy">기존 1대1</option>
-      </select>
-      <select id="cashDepth" aria-label="시작 스택">
-        <option value="50">50BB</option><option value="100" selected>100BB</option><option value="200">200BB</option>
-      </select>
-      <select id="tableSpeed" aria-label="진행 속도">
-        <option value="slow" selected>천천히</option><option value="normal">보통</option><option value="fast">빠르게</option>
-      </select>
-      <button class="btn small" id="cashNew">새 테이블</button>
-    </div>
-    <div class="small" style="display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-bottom:6px">
-      <label style="display:flex;align-items:center;gap:6px;min-height:40px"><input type="checkbox" id="blindLevels" style="width:18px;height:18px;margin:0">20핸드마다 2배</label>
-      <span class="muted" id="blindNext" aria-live="polite"></span>
-    </div>
     <div id="cashRoom">
       <div class="heads-up-table cash-felt">
         <div class="cash-seats" id="cashSeats"></div>
@@ -438,6 +443,7 @@
         <div class="heads-up-action-row">
           <button class="btn ghost" type="button" data-game="fold" hidden>폴드</button>
           <button class="btn primary" type="button" data-game="match"></button>
+          <button type="button" class="btn" data-game="raise-toggle" aria-expanded="false">레이즈</button>
         </div>
         <form data-game="raise" class="heads-up-raise">
           <label for="headsUpAmount" data-game="amount-label"></label>
@@ -512,6 +518,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261217a"></script>
+<script type="module" src="./assets/app.js?v=20261217b"></script>
 </body>
 </html>

@@ -1,10 +1,11 @@
-import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261217a';
-import {setLevels,cardLabel,handName} from './poker.js?v=20261217a';
-import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261217a';
-import {mountLedger} from './ledger.js?v=20261217a';
-import {createHistory} from './hand-history.js?v=20261217a';
-import {coloredCards} from './card-suits.js?v=20261217a';
-import {actionCue} from './table-sound.js?v=20261217a';
+import {clubMenu,setupRaise,layHand,transfer} from './club.js?v=20261217b';
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261217b';
+import {setLevels,cardLabel,handName} from './poker.js?v=20261217b';
+import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261217b';
+import {mountLedger} from './ledger.js?v=20261217b';
+import {createHistory} from './hand-history.js?v=20261217b';
+import {coloredCards} from './card-suits.js?v=20261217b';
+import {actionCue} from './table-sound.js?v=20261217b';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
 const title=i=>i?'봇 '+i:'나';
@@ -54,6 +55,7 @@ const delays={
 export function mountTables(root,sound){
 
   const el=id=>root.querySelector('#'+id);
+  clubMenu(el);
   const speed=el('tableSpeed');
   try {
     const key=localStorage.getItem(SPEED_KEY);
@@ -74,6 +76,8 @@ export function mountTables(root,sound){
   }
   el('cashControls').append(controls);
   const ui=Object.fromEntries([...controls.querySelectorAll('[data-game]')].map(x=>[x.dataset.game,x]));
+  const resetRaise=setupRaise(ui);
+  const felt=el('cashRoom').querySelector('.cash-felt');
   const presets=['half-pot','full-pot','max'];
   let g,legacy,visible=true,timer,records=[],revision=0;
   const levels=el('blindLevels');
@@ -148,6 +152,7 @@ export function mountTables(root,sound){
   };
   function seat(i){
     const box=document.createElement('div');
+    box.dataset.seat=i;
     const win=g.result?.payouts[i];
     const show=g.result?.showdown && !g.folded[i];
     box.className='cash-seat'+(!i?' cash-player':'')+(g.actor===i?' turn':'')+(g.folded[i]?' out':'')+(win?' paid':'');
@@ -155,12 +160,7 @@ export function mountTables(root,sound){
     const label=g.folded[i]?'폴드':win?'수령 '+win:g.result?(show?handName(g.result.scores[i]):''):
       !g.stacks[i]?'올인 '+g.paid[i]:g.actor===i?'● 차례':action(last)||'대기';
     box.innerHTML='<strong>'+title(i)+' <span class="heads-up-position">'+g.position[i]+'</span></strong>';
-    if(!i){
-      const pair=document.createElement('div');
-      pair.className='heads-up-cards';
-      pair.append(...g.hole[i].map(cardTile));
-      box.append(pair);
-    } else if(show) {
+    if(i && show){
       const pair=document.createElement('div');
       pair.className='shown';pair.innerHTML=coloredCards(cards(g.hole[i]));box.append(pair);
     }
@@ -171,17 +171,26 @@ export function mountTables(root,sound){
     box.append(chips,move);
     if(!g.result){
       const total=document.createElement('small');
-      total.textContent='라운드 합 '+g.bets[i];
+      total.textContent=g.bets[i]?'합 '+g.bets[i]:'';
       box.append(total);
     }
     return box;
   }
   function draw(reveal=0){
     showBlinds(g,save);
-    const top=g.n>=5?g.ids.slice(2,-1):g.ids.slice(1);
-    const bottom=g.n>=5?[1,0,g.n-1]:[0];
-    el('cashSeats').replaceChildren(...top.map(seat));
-    el('cashBottom').replaceChildren(...bottom.map(seat));
+    felt.dataset.count=g.n;
+    el('cashSeats').replaceChildren(...g.ids.slice(1).map(seat));
+    const bottom=el('cashBottom'),key=g.session+'/'+g.number;
+    if(felt.dataset.hand!==key){
+      const pair=document.createElement('div');
+      pair.className='heads-up-cards';
+      pair.append(...g.hole[0].map(cardTile));
+      layHand(pair,felt,key,g.folded[0]);
+      bottom.replaceChildren(seat(0),pair);
+    }else{
+      bottom.firstElementChild.replaceWith(seat(0));
+      bottom.lastElementChild.classList.toggle('mucked',g.folded[0]);
+    }
     el('cashStreet').textContent='#'+g.number+' · '+streets[g.street];
     el('cashPot').textContent='팟 '+(g.result?.amount??g.pot)+'칩';
     const board=Array.from({length:5},(_,i)=>{
@@ -214,6 +223,7 @@ export function mountTables(root,sound){
     ui.fold.hidden=!toCall;
     ui.match.textContent=toCall?'콜 '+toCall+'칩'+(toCall===g.stacks[0]?' · 올인':''):'체크';
     ui.raise.hidden=min===null;
+    resetRaise(price);
     if(min===null)return;
     Object.assign(ui.amount,{min,max,value:min});
     ui['raise-button'].textContent=price?'레이즈':'베팅';
@@ -253,6 +263,9 @@ export function mountTables(root,sound){
     } else sound.play(actionCue(e));
     save();
     draw(!g.result && e.type==='street'?e.cards.length:0);
+    if(g.result){
+      g.result.payouts.forEach((amount,i)=>{if(amount)transfer(felt,i,'award');});
+    }else if(e.type==='fold'||e.delta>0)transfer(felt,e.seat,e.type);
     schedule();
   }
   function move(type){
