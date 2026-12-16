@@ -1,6 +1,6 @@
 import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261217b';
 
-const NAMES = ['나', '봇'];
+const NAMES = ['나', '상대'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Seoul',
   year: 'numeric', month: '2-digit', day: '2-digit',
@@ -12,8 +12,8 @@ const position = (button, seat) => seat === button ? 'BTN/SB' : 'BB';
 const chipChange = chips => `${chips > 0 ? '+' : ''}${chips}칩`;
 const matchOutcome = (player, bot) => bot === 0 ? 'win' : player === 0 ? 'loss' : null;
 
-export function logEntry(entry) {
-  const name = NAMES[entry.seat];
+export function logEntry(entry, opponent='상대') {
+  const name = entry.seat===1?opponent:'나';
   const allIn = entry.allIn ? ' (올인)' : '';
   switch (entry.type) {
     case 'blind': return `${name} · ${entry.blind} ${entry.amount}칩`;
@@ -27,12 +27,12 @@ export function logEntry(entry) {
   }
 }
 
-export function resultText(result) {
+export function resultText(result, opponent='상대') {
   const { winner, amount, scores } = result;
   const outcome = winner === null ? `무승부 · 각 ${amount / 2}칩`
-    : `${winner === 0 ? '내 승리' : '봇 승리'} · ${amount}칩`;
-  if (!scores.length) return `${outcome} (${NAMES[1 - winner]} 폴드)`;
-  return `${outcome} · 나 ${handName(scores[0])} / 봇 ${handName(scores[1])}`;
+    : `${winner === 0 ? '내 승리' : opponent+' 승리'} · ${amount}칩`;
+  if (!scores.length) return `${outcome} (${winner===0?opponent:'나'} 폴드)`;
+  return `${outcome} · 나 ${handName(scores[0])} / ${opponent} ${handName(scores[1])}`;
 }
 
 export function handRecord(game, session, finishedAt = Date.now()) {
@@ -82,7 +82,7 @@ export function handRecord(game, session, finishedAt = Date.now()) {
   lines.push(
     '',
     `최종 팟 기여분 ${contributions}`,
-    game.result.scores.length ? `쇼다운 봇 카드 ${cardsText(game.hole[1])}` : '봇 카드 미공개',
+    game.result.scores.length ? `쇼다운 상대 카드 ${cardsText(game.hole[1])}` : '상대 카드 미공개',
     `결과 ${resultText(game.result)}`,
     `종료 스택 ${showStack(game.stacks)} · 내 손익 ${chipChange(net)}`
   );
@@ -91,16 +91,16 @@ export function handRecord(game, session, finishedAt = Date.now()) {
 
 function legacyStats(text) {
   // Older saved hands contain the same figures in their final two lines.
-  const stacks = text.match(/^종료 스택 나 (\d+)칩 \(.+?\) · 봇 (\d+)칩 \(.+?\) · 내 손익 ([+-]?\d+)칩$/m);
+  const stacks = text.match(/^종료 스택 나 (\d+)칩 \(.+?\) · (?:봇|상대) (\d+)칩 \(.+?\) · 내 손익 ([+-]?\d+)칩$/m);
   const result = text.match(/^결과 (.+)$/m)?.[1] || '';
   let allIn = null;
-  if (result.includes(' / 봇 ')) {
+  if (result.includes(' / 봇 ') || result.includes(' / 상대 ')) {
     const [outcome, payout] = result.split(' · ', 2);
     if (outcome === '무승부' && payout === `각 ${STARTING_STACK}칩`) {
       allIn = 'tie';
     } else if (payout === `${STARTING_STACK * 2}칩`) {
       if (outcome === '내 승리') allIn = 'win';
-      if (outcome === '봇 승리') allIn = 'loss';
+      if (outcome === '봇 승리' || outcome === '상대 승리') allIn = 'loss';
     }
   }
   return {

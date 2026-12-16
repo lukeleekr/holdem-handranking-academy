@@ -29,7 +29,7 @@ const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function layHand(pair,felt,key,folded){
   if(felt.dataset.hand!==key){
     felt.dataset.hand=key;
-    felt.dataset.cover='no';
+    felt.dataset.cover='yes';
     felt.querySelectorAll('.flying').forEach(el=>el.remove());
   }
   pair.classList.add('pocket');
@@ -44,69 +44,105 @@ export function layHand(pair,felt,key,folded){
     pair.setAttribute('aria-pressed',String(!covered));
     for(const card of pair.children)card.setAttribute('aria-hidden',String(covered));
   }
-  // Hold a covered pair to peek. Release restores the backs, and a
-  // quick tap toggles between a fully readable hand and face down.
-  let held=false,timer;
+  let pointer=null,startY,travel,moved=false;
+  function peel(amount){
+    pair.style.setProperty('--lift',String(amount));
+    pair.classList.toggle('peeling',amount>0);
+  }
   pair.onpointerdown=e=>{
-    if(!e.isPrimary)return;
-    held=false;
-    if(felt.dataset.cover!=='yes')return;
-    pair.setPointerCapture(e.pointerId);
-    timer=setTimeout(()=>{
-      held=true;
-      pair.classList.remove('covered');
-      pair.classList.add('peek');
-    },180);
+    if(!e.isPrimary || e.button!==0)return;
+    moved=false;
+    pointer=e.pointerId;
+    startY=e.clientY;
+    travel=Math.max(60,pair.offsetHeight*.72);
+    pair.setPointerCapture(pointer);
   };
-  pair.onpointerup=pair.onpointercancel=pair.onlostpointercapture=()=>{
-    clearTimeout(timer);
-    pair.classList.remove('peek');
-    update();
+  pair.onpointermove=e=>{
+    if(pointer!==e.pointerId)return;
+    const dy=startY-e.clientY;
+    if(Math.abs(dy)>5)moved=true;
+    if(moved && felt.dataset.cover==='yes')peel(Math.max(0,Math.min(1,dy/travel)));
+  };
+  pair.onpointerup=pair.onpointercancel=pair.onlostpointercapture=e=>{
+    if(pointer!==e.pointerId)return;
+    pointer=null;
+    peel(0);
   };
   pair.oncontextmenu=e=>e.preventDefault();
   pair.onclick=e=>{
-    if(held && e.detail){held=false;return;}
+    if(moved && (e.detail || e.pointerType)){moved=false;return;}
     felt.dataset.cover=felt.dataset.cover==='yes'?'no':'yes';
     update();
-    if(motion() && felt.dataset.cover==='no'){
-      for(const card of pair.children)card.animate([
-        {clipPath:'polygon(0 0, 12% 0, 0 12%,0 12%)',translate:'0 12px'},
-        {clipPath:'polygon(0 0,100% 0,100% 100%,0 100%)',translate:'0 0'}
-      ],{duration:360,easing:'ease-out'});
-    }
   };
   pair.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pair.click();}};
   update();
 }
 
-// Coordinates come from the live seat and pot, including for split pots.
-export function transfer(table,seat,type){
+// A compressed visual scale keeps even a multi-way all-in clear of the board.
+// The text counter always uses the exact amount from the engine.
+export function stackHeights(amount){
+  const visible=Math.min(60,Math.floor(1.22*Math.sqrt(amount)+2*Math.log2(1+amount)),amount);
+  const heights=[0,0,0,0,0,0];
+  const columns=6;
+  for(let i=0;i<visible;i++)heights[i<36?Math.floor(i/6):i%columns]++;
+  return heights;
+}
+
+export function pile(table,amount,deposit=0){
+  const pot=table.querySelector('.heads-up-pot');
+  let rack=pot.querySelector('.rack');
+  if(!rack){
+    rack=document.createElement('span');
+    rack.className='rack';
+    rack.setAttribute('aria-hidden','true');
+    for(let i=0;i<6;i++)rack.append(document.createElement('span'));
+    pot.append(rack);
+  }
+  const heights=stackHeights(amount);
+  const before=stackHeights(deposit>0?Math.max(0,amount-deposit):amount);
+  Array.from(rack.children).forEach((stack,i)=>{
+    while(stack.childElementCount>heights[i])stack.lastElementChild.remove();
+    while(stack.childElementCount<heights[i]){
+      const chip=document.createElement('i');
+      chip.style.bottom=stack.childElementCount*.57+'cqw';
+      if(stack.childElementCount>=before[i] && motion())chip.className='land';
+      stack.append(chip);
+    }
+  });
+}
+
+// Coordinates come from the actual seat and chip stacks, including split pots.
+export function transfer(table,seat,type,amount=0){
   if(!motion() || !table.offsetWidth || !table.animate)return;
   const target=table.querySelector('[data-seat="'+seat+'"]')||
     table.querySelector(seat?'.heads-up-seat-bot':'.heads-up-seat-player');
-  const pot=table.querySelector('.heads-up-pot b');
-  if(!target || !pot)return;
+  if(!target)return;
   const rect=table.getBoundingClientRect();
-  function center(node){
+  const center=node=>{
     const r=node.getBoundingClientRect();
     return [r.left-rect.left+r.width/2,r.top-rect.top+r.height/2];
-  }
+  };
   const fold=type==='fold',award=type==='award';
-  const [x,y]=center(award?pot:target);
-  const [tx,ty]=center(award?target:pot);
-  for(let i=0;i<(fold?2:3);i++){
+  const stacks=Array.from(table.querySelectorAll('.rack>span'));
+  const filled=stacks.filter(s=>s.childElementCount);
+  const pots=fold?[table.querySelector('.heads-up-pot')]:filled.length?filled:stacks;
+  const count=fold?2:Math.min(8,Math.ceil(Math.log2(1+amount)));
+  for(let i=0;i<count;i++){
     const token=document.createElement('i');
     token.className='flying '+(fold?'discard':'disc');
     token.setAttribute('aria-hidden','true');
+    const stack=pots[i%pots.length];
+    const [x,y]=center(award?stack:target);
+    const [tx,ty]=center(award?target:stack);
     table.append(token);
-    const pose=(a,b,r)=>'translate('+a+'px,'+b+'px) translate(-50%,-50%) rotate('+r+'deg)';
-    const rot=fold?110+i*24:50;
+    const spin=fold?130:300;
+    const pose=(a,b,r,s)=>'translate('+a+'px,'+b+'px) translate(-50%,-50%) rotate('+r+'deg) scale('+s+')';
     const effect=token.animate([
-      {transform:pose(x,y,0),opacity:0},
-      {transform:pose(x+(tx-x)*.16,y+(ty-y)*.16,rot*.2),opacity:1,offset:.12},
-      {transform:pose(tx+6*i,ty,rot),opacity:1,offset:.85},
-      {transform:pose(tx+6*i,ty,rot),opacity:0}
-    ],{duration:award?570:390,delay:i*48,easing:'ease-out',fill:'both'});
+      {transform:pose(x,y,0,.7),opacity:1},
+      {transform:pose((x+tx)/2+(i%3-1)*9,(y+ty)/2-Math.min(55,rect.height*.082),spin*.5,1.28),opacity:1,offset:.48},
+      {transform:pose(tx,ty,spin,.85),opacity:1,offset:.91},
+      {transform:pose(tx,ty,spin,.72),opacity:0}
+    ],{duration:award?490:350,delay:i*19,easing:'ease-in-out',fill:'backwards'});
     effect.onfinish=()=>token.remove();
   }
 }

@@ -1,4 +1,4 @@
-import {setupRaise,layHand,transfer} from './club.js?v=20261217b';
+import {setupRaise,layHand,transfer,pile} from './club.js?v=20261217b';
 import { actionCue } from './table-sound.js?v=20261217b';
 import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261217b';
 import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261217b';
@@ -175,13 +175,14 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       }
       if (animate && canPlay()) sound.play(actionCue(entry));
       const item = document.createElement('li');
-      item.innerHTML = coloredCards(logEntry(entry));
+      item.innerHTML = coloredCards(logEntry(entry,els['bot-position'].textContent));
       els.log.append(item);
       showBalances(entry.stacks, entry.pot);
       const delta = entry.pot - shownPot;
       shownPot = entry.pot;
-      if(animate && canPlay() && (entry.type==='fold'||(delta>0 && entry.type!=='blind')))
-        transfer(els.table,entry.seat,entry.type);
+      pile(els.table,entry.pot,animate && canPlay()?delta:0);
+      if(animate && canPlay() && (entry.type==='fold'||delta>0))
+        transfer(els.table,entry.seat,entry.type,delta);
       if(entry.type==='fold' && entry.seat===0)els['player-cards'].classList.add('mucked');
       if (entry.type === 'street') {
         street = entry.street;
@@ -201,7 +202,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
         showBotAction(entry);
         if (animate && (presented < game.log.length || game.result)) {
           els.table.dataset.turn = 'bot-action';
-          els.status.textContent = logEntry(entry);
+          els.status.textContent = logEntry(entry,els['bot-position'].textContent);
           await wait(entry.allIn ? 'allIn' : 'end');
         }
       }
@@ -222,7 +223,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
         return;
       }
       els.table.dataset.turn = 'bot';
-      els.status.textContent = '봇이 선택 중…';
+      els.status.textContent = els['bot-position'].textContent+' 차례';
       await wait('action');
       if (!canPlay()) {
         busy = false;
@@ -237,6 +238,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
     if (game.result) {
       els.table.dataset.turn = 'done';
       showBalances(game.stacks, game.result.amount);
+      pile(els.table,0);
       if (game.result.scores.length) {
         els['bot-cards'].replaceChildren(...game.hole[1].map(card => {
           const tile = cardTile(card);
@@ -244,10 +246,10 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
           return tile;
         }));
       }
-      els.status.textContent = resultText(game.result);
+      els.status.textContent = resultText(game.result,els['bot-position'].textContent);
       if (animate && canPlay()) {
         const { winner } = game.result;
-        for(const seat of winner===null?[0,1]:[winner])transfer(els.table,seat,'award');
+        for(const seat of winner===null?[0,1]:[winner])transfer(els.table,seat,'award',game.result.amount/(winner===null?2:1));
         sound.play(winner === null ? 'split' : winner === 0 ? 'win' : 'loss');
       }
       els.next.textContent = game.stacks.includes(0) ? `새 게임 · 각 ${STARTING_STACK}칩` : '다음 핸드';
@@ -260,7 +262,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       if (currentBotAction) {
         const announcement = document.createElement('span');
         announcement.className = 'sr-only';
-        announcement.textContent = ` · ${logEntry(currentBotAction)}`;
+        announcement.textContent = ` · ${logEntry(currentBotAction,els['bot-position'].textContent)}`;
         els.status.append(announcement);
       }
       els.fold.hidden = options.toCall === 0;

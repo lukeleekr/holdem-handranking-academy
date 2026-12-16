@@ -1,4 +1,4 @@
-import {clubMenu,setupRaise,layHand,transfer} from './club.js?v=20261217b';
+import {clubMenu,setupRaise,layHand,transfer,pile} from './club.js?v=20261217b';
 import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261217b';
 import {setLevels,cardLabel,handName} from './poker.js?v=20261217b';
 import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261217b';
@@ -8,7 +8,7 @@ import {coloredCards} from './card-suits.js?v=20261217b';
 import {actionCue} from './table-sound.js?v=20261217b';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
-const title=i=>i?'봇 '+i:'나';
+const title=(g,i)=>i?g.position[i]:'나';
 const signed=x=>(x>0?'+':'')+x;
 const cards=list=>list.map(cardLabel).join(' ');
 const pct=(x,n)=>n?Math.round(100*x/n)+'%':'–';
@@ -22,13 +22,13 @@ function action(e){
   const amount=e.type==='raise'?e.total:Math.abs(e.delta);
   return labels[e.type]+(amount?' '+amount:'')+(e.allIn?' 올인':'');
 }
-function line(e){
+function line(g,e){
   if(e.type==='street') return action(e);
-  return title(e.seat)+' · '+action(e)+(e.type==='raise'?' (+'+e.delta+')':'')+' · 팟 '+e.pot;
+  return title(g,e.seat)+' · '+action(e)+(e.type==='raise'?' (+'+e.delta+')':'')+' · 팟 '+e.pot;
 }
 function awards(g){
   return g.result.pots.map(({amount,winners},j)=>
-    (j?'사이드 '+j:'메인')+' 팟 '+amount+'칩 → '+winners.map(i=>title(i)+
+    (j?'사이드 '+j:'메인')+' 팟 '+amount+'칩 → '+winners.map(i=>title(g,i)+
       (g.result.showdown?' '+handName(g.result.scores[i]):'')).join(' · ')).join('\n');
 }
 function record(g){
@@ -36,10 +36,10 @@ function record(g){
   const stats=handStats(g);
   const text=[
     '핸드 '+g.number+' · '+stamp+' KST · '+g.n+'인 '+g.bb+'BB 시작 · 블라인드 '+g.bigBlind/2+'/'+g.bigBlind+'칩',
-    ...g.ids.map(i=>title(i)+' '+g.position[i]+' · '+g.initial[i]+'칩'),
-    '내 카드 '+cards(g.hole[0]),'프리플롭',...g.log.map(line),
-    ...(g.result.showdown?g.live.map(i=>title(i)+' '+cards(g.hole[i])+' '+handName(g.result.scores[i])):[]),
-    awards(g),...g.ids.map(i=>title(i)+' · 기여 '+g.paid[i]+' · 수령 '+g.result.payouts[i]+' · 잔액 '+g.stacks[i]),
+    ...g.ids.map(i=>(i?'':'나 ')+g.position[i]+' · '+g.initial[i]+'칩'),
+    '내 카드 '+cards(g.hole[0]),'프리플롭',...g.log.map(e=>line(g,e)),
+    ...(g.result.showdown?g.live.map(i=>title(g,i)+' '+cards(g.hole[i])+' '+handName(g.result.scores[i])):[]),
+    awards(g),...g.ids.map(i=>title(g,i)+' · 기여 '+g.paid[i]+' · 수령 '+g.result.payouts[i]+' · 잔액 '+g.stacks[i]),
     '내 손익 '+signed(stats.net)+'칩'
   ].join('\n');
   return {day:stamp.slice(0,10),id:g.session+'/'+g.number,room:roomKey(g),stats,text,finished:g.finished};
@@ -159,7 +159,7 @@ export function mountTables(root,sound){
     const last=g.log.findLast(e=>e.seat===i && e.street===g.street && e.type!=='refund');
     const label=g.folded[i]?'폴드':win?'수령 '+win:g.result?(show?handName(g.result.scores[i]):''):
       !g.stacks[i]?'올인 '+g.paid[i]:g.actor===i?'● 차례':action(last)||'대기';
-    box.innerHTML='<strong>'+title(i)+' <span class="heads-up-position">'+g.position[i]+'</span></strong>';
+    box.innerHTML='<strong>'+g.position[i]+'</strong>';
     if(i && show){
       const pair=document.createElement('div');
       pair.className='shown';pair.innerHTML=coloredCards(cards(g.hole[i]));box.append(pair);
@@ -176,7 +176,7 @@ export function mountTables(root,sound){
     }
     return box;
   }
-  function draw(reveal=0){
+  function draw(reveal=0,deposit=0){
     showBlinds(g,save);
     felt.dataset.count=g.n;
     el('cashSeats').replaceChildren(...g.ids.slice(1).map(seat));
@@ -193,6 +193,7 @@ export function mountTables(root,sound){
     }
     el('cashStreet').textContent='#'+g.number+' · '+streets[g.street];
     el('cashPot').textContent='팟 '+(g.result?.amount??g.pot)+'칩';
+    pile(felt,g.result?0:g.pot,deposit);
     const board=Array.from({length:5},(_,i)=>{
       const card=cardTile(g.board[i]??null);
       const j=i-g.board.length+reveal;
@@ -204,7 +205,7 @@ export function mountTables(root,sound){
     });
     el('cashBoard').replaceChildren(...board);
     el('cashLog').replaceChildren(...g.log.map(e=>{
-      const li=document.createElement('li');li.innerHTML=coloredCards(line(e));return li;
+      const li=document.createElement('li');li.innerHTML=coloredCards(line(g,e));return li;
     }));
     el('cashSkip').hidden=!g.folded[0] || !!g.result;
     ui.next.hidden=!g.result;
@@ -216,8 +217,8 @@ export function mountTables(root,sound){
       return;
     }
     const last=g.log.at(-1);
-    const info=last.type==='street'?streets[g.street]+' 공개':title(last.seat)+' '+action(last);
-    ui.status.textContent=info+(g.actor===null?'':g.actor?' · '+title(g.actor)+' 차례':' · 내 차례');
+    const info=last.type==='street'?streets[g.street]+' 공개':title(g,last.seat)+' '+action(last);
+    ui.status.textContent=info+(g.actor===null?'':g.actor?' · '+title(g,g.actor)+' 차례':' · 내 차례');
     if(g.actor!==0)return;
     const {price,toCall,min,max}=g.legal();
     ui.fold.hidden=!toCall;
@@ -262,10 +263,10 @@ export function mountTables(root,sound){
       history.save(record(g)).then(refresh);
     } else sound.play(actionCue(e));
     save();
-    draw(!g.result && e.type==='street'?e.cards.length:0);
+    draw(!g.result && e.type==='street'?e.cards.length:0,e.delta);
     if(g.result){
-      g.result.payouts.forEach((amount,i)=>{if(amount)transfer(felt,i,'award');});
-    }else if(e.type==='fold'||e.delta>0)transfer(felt,e.seat,e.type);
+      g.result.payouts.forEach((amount,i)=>{if(amount)transfer(felt,i,'award',amount);});
+    }else if(e.type==='fold'||e.delta>0)transfer(felt,e.seat,e.type,e.delta);
     schedule();
   }
   function move(type){
@@ -288,7 +289,9 @@ export function mountTables(root,sound){
   };
   ui.next.onclick=()=>{
     if(!onTable()||!g.result)return;
-    sound.unlock();g.start();sound.stop();sound.play('deal');save();draw();schedule();
+    sound.unlock();g.start();sound.stop();sound.play('deal');save();draw(0,g.pot);
+    for(const e of g.log)transfer(felt,e.seat,e.type,e.delta);
+    schedule();
   };
 
   function select(fresh=false){
@@ -325,7 +328,7 @@ export function mountTables(root,sound){
   }
   count.onchange=depth.onchange=()=>{select();sound.unlock();};
   el('cashNew').onclick=()=>{
-    if(confirm('봇 성향을 새로 뽑고 스택과 핸드를 초기화할까요? 완료한 복기 기록은 남습니다.')){
+    if(confirm('상대 성향을 새로 뽑고 스택과 핸드를 초기화할까요? 완료한 복기 기록은 남습니다.')){
       select(true);sound.unlock();
     }
   };
