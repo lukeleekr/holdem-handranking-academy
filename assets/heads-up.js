@@ -1,7 +1,7 @@
-import { actionCue } from './table-sound.js?v=20261216a';
-import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261216a';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261216a';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261216a';
+import { actionCue } from './table-sound.js?v=20261217a';
+import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261217a';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261217a';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261217a';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -40,7 +40,7 @@ export function cardTile(card) {
   return tile;
 }
 
-export function mountHeadsUp(root, sound, delayFor, showBlinds) {
+export function mountHeadsUp(root, sound, delayFor, showBlinds, history = createHistory()) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -48,11 +48,12 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { /* 첫 방문 또는 저장 불가 */ }
   const restored = validSession(saved?.session) ? HeadsUp.restore(saved.hand) : null;
+  let unreadable = !restored;
   let game = restored ?? new HeadsUp();
   let session = restored ? saved.session : newSession();
   let finishedAt = restored?.result && Number.isFinite(saved.finishedAt) ? saved.finishedAt : null;
   let recordedResult;
-  const history = createHistory();
+  root.addEventListener('ledger-scan', refreshHistory);
   let historyRecords = [];
   let latestDay;
   let busy = false;
@@ -62,6 +63,11 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds) {
   function saveProgress() {
     finishedAt = game.result ? (finishedAt ?? Date.now()) : null;
     try {
+      if(unreadable){
+        const raw=localStorage.getItem(SAVE_KEY);
+        if(raw!==null)localStorage.setItem('holdem-recovery:'+SAVE_KEY+':'+Date.now(),raw);
+        unreadable=false;
+      }
       localStorage.setItem(SAVE_KEY, JSON.stringify({ session, finishedAt, hand: game.snapshot() }));
     } catch { /* 저장소를 쓸 수 없어도 현재 게임 계속 */ }
   }

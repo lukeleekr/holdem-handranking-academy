@@ -1,9 +1,9 @@
 /* 홀덤, 한 수씩 — service worker (오프라인 캐시)
    자산 URL에 버전 쿼리가 붙어 있으므로, 배포할 때 index.html의 ?v= 값과
    아래 VERSION·ASSETS를 함께 올립니다. */
-const VERSION = 'holdem-bible-v34-2026-12-16-blinds';
+const VERSION = 'holdem-bible-v35-2026-12-17-ledger';
 const CACHE = VERSION;
-const QUERY = '20261216a';
+const QUERY = '20261217a';
 const ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const ASSETS = [
   `./assets/card-suits.js?v=${QUERY}`,
   `./assets/poker.js?v=${QUERY}`,
   `./assets/cash.js?v=${QUERY}`,
+  `./assets/ledger.js?v=${QUERY}`,
   `./assets/tables.js?v=${QUERY}`,
   `./assets/heads-up.js?v=${QUERY}`,
   `./assets/hand-history.js?v=${QUERY}`,
