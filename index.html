@@ -21,8 +21,8 @@
       localStorage.getItem('holdem-theme-v2') === 'dark' ? 'dark' : 'light';
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="./assets/card-suits.css?v=20261216a">
-<link rel="stylesheet" href="./assets/app.css?v=20261216a">
+<link rel="stylesheet" href="./assets/card-suits.css?v=20261217a">
+<link rel="stylesheet" href="./assets/app.css?v=20261217a">
 </head>
 <body data-view="home">
 <a class="sr-only" href="#main">본문으로 건너뛰기</a>
@@ -64,7 +64,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 6h1a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H8"/><rect x="3" y="3" width="13" height="16" rx="2"/><path d="m9.5 7.5 3 3.5-3 3.5-3-3.5z"/></svg>
     <span>게임하기</span>
   </a>
-  <a href="./academy.html?v=20261216a" data-tab="academy">
+  <a href="./academy.html?v=20261217a" data-tab="academy">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
     <span>아카데미</span>
   </a>
@@ -200,7 +200,7 @@
         <div class="rmatrix" id="rmatrix" aria-hidden="true"></div>
         <div class="range-read" id="rangeRead"></div>
         <p class="small muted" style="margin:10px 0 0">100BB 캐시 게임, 앤티 없음, 상대도 표준적인 레인지로 칠 때의 <b>연습용 단순화</b>입니다. 실제 선택은 상대 성향·스택·앤티에 따라 달라집니다.</p>
-        <p class="small" style="margin:8px 0 0"><a href="./academy.html?v=20261216a">핸드 랭킹 아카데미</a>에서 G1~G8 그룹 매트릭스로 같은 169칸을 훈련할 수 있습니다.</p>
+        <p class="small" style="margin:8px 0 0"><a href="./academy.html?v=20261217a">핸드 랭킹 아카데미</a>에서 G1~G8 그룹 매트릭스로 같은 169칸을 훈련할 수 있습니다.</p>
       </div>
     </section>
 
@@ -331,6 +331,31 @@
     </div>
     <p class="small muted sound-status" data-game="sound-status" role="status" hidden></p>
 
+    <details class="card ledger" id="ledger">
+      <summary>전체 기록 · 기간별 손익 <span id="ledgerCount"></span></summary>
+      <p class="small muted" id="ledgerSource" role="status">이 기기에 저장된 기록을 확인하고 있어요.</p>
+      <div class="ledgerDates">
+        <label>시작일<input id="ledgerFrom" type="date"></label>
+        <label>종료일<input id="ledgerTo" type="date"></label>
+      </div>
+      <div class="heads-up-history-actions">
+        <select id="ledgerRoom" aria-label="손익 집계 테이블"><option value="">모든 테이블</option></select>
+        <button class="btn" id="ledgerAll">전체 기간</button>
+      </div>
+      <p class="small muted">한국시간 기준으로 양 끝 날짜를 포함해요. 재충전은 제외합니다.</p>
+      <dl class="heads-up-history-stats">
+        <div><dt>딴 칩</dt><dd id="ledgerGain">—</dd></div>
+        <div><dt>잃은 칩</dt><dd id="ledgerLoss">—</dd></div>
+        <div><dt>순손익</dt><dd id="ledgerNet">—</dd></div>
+      </dl>
+      <button class="btn" id="ledgerBackups" hidden>이전 저장본 JSON 받기</button>
+      <p id="ledgerStatus" role="status"></p>
+      <div class="heads-up-history-actions">
+        <button class="btn" id="ledgerScan">기록 다시 찾기</button>
+        <button class="btn" id="ledgerExport" disabled>선택 기간 TXT</button>
+      </div>
+      <div id="ledgerDays"></div>
+    </details>
     <div class="cash-config">
       <select id="cashCount" aria-label="테이블 인원">
         <option value="6">6인</option><option value="5">5인</option>
@@ -363,7 +388,7 @@
         <summary>이번 핸드 기록</summary><ol id="cashLog"></ol>
       </details>
       <section class="card heads-up-history">
-        <h2>포지션별 복기</h2>
+        <h2>현재 테이블 · 포지션별 복기</h2>
         <p class="small muted" id="cashInfo"></p>
         <div class="heads-up-history-actions">
           <select id="cashDay" aria-label="캐시게임 복기 날짜"></select>
@@ -437,7 +462,7 @@
       <ol data-game="log"></ol>
     </details>
     <section class="card heads-up-history" aria-labelledby="headsUpHistoryTitle">
-      <h2 id="headsUpHistoryTitle">복기 기록</h2>
+      <h2 id="headsUpHistoryTitle">기존 1대1 · 복기 기록</h2>
       <p class="small muted" role="status" data-game="history-status">끝낸 핸드를 한국시간 기준으로 저장해요.</p>
       <div class="heads-up-history-actions">
         <select aria-label="복기 기록 날짜" data-game="history-date" disabled>
@@ -488,6 +513,6 @@
   </div>
 </div>
 
-<script type="module" src="./assets/app.js?v=20261216a"></script>
+<script type="module" src="./assets/app.js?v=20261217a"></script>
 </body>
 </html>

@@ -1,9 +1,10 @@
-import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261216a';
-import {setLevels,cardLabel,handName} from './poker.js?v=20261216a';
-import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261216a';
-import {createHistory} from './hand-history.js?v=20261216a';
-import {coloredCards} from './card-suits.js?v=20261216a';
-import {actionCue} from './table-sound.js?v=20261216a';
+import {Cash, streets, sizes, handStats, positions} from './cash.js?v=20261217a';
+import {setLevels,cardLabel,handName} from './poker.js?v=20261217a';
+import {cardTile,mountHeadsUp,showAdditional} from './heads-up.js?v=20261217a';
+import {mountLedger} from './ledger.js?v=20261217a';
+import {createHistory} from './hand-history.js?v=20261217a';
+import {coloredCards} from './card-suits.js?v=20261217a';
+import {actionCue} from './table-sound.js?v=20261217a';
 
 const PREF='holdem-cash-select-v1', SAVE='holdem-cash-hand-v1-';
 const title=i=>i?'봇 '+i:'나';
@@ -65,6 +66,8 @@ export function mountTables(root,sound){
   };
   const count=el('cashCount'),depth=el('cashDepth'),day=el('cashDay');
   const history=createHistory('holdem-cash-history-v1');
+  const classic=createHistory();
+  mountLedger(el,history,classic,record,SAVE);
   const controls=el('legacyRoom').querySelector('.heads-up-controls').cloneNode(true);
   for(const attr of ['id','for','aria-describedby']){
     controls.querySelectorAll('['+attr+']').forEach(x=>x.setAttribute(attr,x.getAttribute(attr).replace('headsUp','cash')));
@@ -87,9 +90,16 @@ export function mountTables(root,sound){
     };
   }
   const onTable=()=>visible && !document.hidden && g;
+  let unreadable=false;
   function save(){
     try {
-      localStorage.setItem(SAVE+roomKey(g),JSON.stringify(g));
+      const key=SAVE+roomKey(g);
+      if(unreadable){
+        const raw=localStorage.getItem(key);
+        if(raw!==null)localStorage.setItem('holdem-recovery:'+key+':'+Date.now(),raw);
+        unreadable=false;
+      }
+      localStorage.setItem(key,JSON.stringify(g));
       el('cashNotice').textContent='';
     } catch { el('cashNotice').textContent='이 핸드를 저장하지 못했어요. 화면을 닫으면 진행 상황이 사라질 수 있어요.'; }
   }
@@ -99,7 +109,7 @@ export function mountTables(root,sound){
     const total=group.reduce((a,r)=>a+r.net,0);
     el('cashExport').disabled=!group.length;
     day.disabled=!records.length;
-    el('cashInfo').textContent=g.n+'인 · '+g.bb+'BB 시작 · 한국시간 기준'+(rows.length?' · '+rows.length+'핸드 · '+signed(total)+'칩':' · 완료한 핸드가 없습니다.');
+    el('cashInfo').textContent=g.n+'인 · '+g.bb+'BB 시작 · 한국시간 기준'+(rows.length?' · '+rows.length+'핸드 · '+signed(total)+'칩':' · 이 테이블에 기록이 없습니다. 위에서 전체 기록을 확인하세요.');
     const table=el('cashReport');
     table.replaceChildren();
     if(!rows.length)return;
@@ -125,6 +135,7 @@ export function mountTables(root,sound){
     if(!data.stored || data.temporary) el('cashNotice').textContent='일부 복기 기록은 임시 보관 중입니다. 종료 전에 TXT로 저장하세요.';
   }
   day.onchange=report;
+  root.addEventListener('ledger-scan',refresh);
   el('cashExport').onclick=()=>{
     const rows=records.filter(r=>r.day===day.value);
     if(!rows.length)return;
@@ -278,17 +289,20 @@ export function mountTables(root,sound){
     try { localStorage.setItem(PREF,JSON.stringify([count.value,depth.value])); } catch {}
     if(old){
       g=null;
-      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound,delayFor,showBlinds);else legacy(true);
+      if(!legacy)legacy=mountHeadsUp(el('legacyRoom'),sound,delayFor,showBlinds,classic);else legacy(true);
       return;
     }
     legacy?.(false);
     const n=Number(count.value),bb=Number(depth.value);
     g=null;
+    unreadable=false;
     if(!fresh){
       try {
-        const loaded=Cash.restore(JSON.parse(localStorage.getItem(SAVE+n+'-'+bb)));
+        const raw=localStorage.getItem(SAVE+n+'-'+bb);
+        const loaded=Cash.restore(JSON.parse(raw));
         if(loaded?.n===n && loaded.bb===bb)g=loaded;
-      } catch {}
+        else unreadable=raw!==null;
+      } catch {unreadable=true;}
     }
     if(!g){
       g=new Cash(n,bb,Math.random,fresh && levels.checked);save();sound.play('deal');

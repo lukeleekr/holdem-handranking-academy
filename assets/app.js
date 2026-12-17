@@ -1,8 +1,8 @@
 /* 홀덤, 한 수씩 — 입문자 바이블 · app.js */
-import { best, cardLabel, parseCards } from './poker.js?v=20261216a';
-import { createTableSound } from './table-sound.js?v=20261216a';
-import { mountTables } from './tables.js?v=20261216a';
-import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261216a';
+import { best, cardLabel, parseCards } from './poker.js?v=20261217a';
+import { createTableSound } from './table-sound.js?v=20261217a';
+import { mountTables } from './tables.js?v=20261217a';
+import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261217a';
 
 (() => {
   'use strict';
@@ -263,7 +263,7 @@ import { coloredCards as card, escapeText as esc } from './card-suits.js?v=20261
   }
 
   async function loadBook() {
-    const res = await fetch('./data/book-data.json?v=20261216a');
+    const res = await fetch('./data/book-data.json?v=20261217a');
     if (!res.ok) throw new Error('book data ' + res.status);
     book = await res.json();
     buildIndexes();

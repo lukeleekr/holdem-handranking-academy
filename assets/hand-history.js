@@ -1,4 +1,4 @@
-import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261216a';
+import { STARTING_STACK, cardLabel, handName } from './poker.js?v=20261217a';
 
 const NAMES = ['나', '봇'];
 const SEOUL_CLOCK = new Intl.DateTimeFormat('sv-SE', {
@@ -160,32 +160,66 @@ function historyRequest(db, mode, operation) {
   });
 }
 
+// A finished hand is immutable. Check and add in the same transaction, so
+// reopening another tab or replaying a checkpoint cannot replace a record.
+function addOnce(db, record) {
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('hands','readwrite');
+    const store=tx.objectStore('hands');
+    const lookup=store.getKey(record.id);
+    let added=false;
+    lookup.onsuccess=()=>{
+      if(lookup.result===undefined){store.add(record);added=true;}
+    };
+    tx.oncomplete=()=>resolve(added);
+    tx.onabort=()=>reject(tx.error);
+  });
+}
+
 export function createHistory(databaseName = 'holdem-practice-history') {
-  const database = openHistory(databaseName).catch(() => null);
-  const pending = new Map();
-
+  let database;
+  const connect=()=>database ??= openHistory(databaseName).catch(()=>{database=null;return null;});
+  const pending=new Map();
+  const prefix='holdem-unsaved-v1:'+databaseName+':';
+  async function save(record, notify=true) {
+    pending.set(record.id,record);
+    const key=prefix+record.id;
+    try { if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(record)); } catch {}
+    let added=false;
+    try {
+      added=await addOnce(await connect(),record);
+      pending.delete(record.id);
+      try { localStorage.removeItem(key); } catch {}
+    } catch { database=null; }
+    if(notify && typeof window!=='undefined')window.dispatchEvent(new Event('holdem-finished'));
+    return added;
+  }
   return {
-    async save(record) {
-      pending.set(record.id, record);
+    save,
+    async retry() {
+      const queued=new Map(pending);
       try {
-        await historyRequest(await database, 'readwrite', store => store.put(record));
-        pending.delete(record.id);
-      } catch {
-        // Keep the hand exportable for as long as this page stays open.
-      }
+        for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
+          try {
+            const row=JSON.parse(localStorage.getItem(key));
+            if(row?.id && prefix+row.id===key && typeof row.text==='string' && row.day)queued.set(row.id,row);
+          } catch {}
+        }
+      } catch {}
+      const results=await Promise.all([...queued.values()].map(row=>save(row,false)));
+      return results.filter(Boolean).length;
     },
-
     async read() {
       let stored;
       try {
-        stored = await historyRequest(await database, 'readonly', store => store.getAll());
+        stored = await historyRequest(await connect(), 'readonly', store => store.getAll());
       } catch {
-        return { records: [...pending.values()], stored: false, temporary: pending.size };
+        database=null;
+        return {records:[...pending.values()],stored:false,temporary:pending.size};
       }
-      const records = new Map(stored.map(record => [record.id, record]));
-      const temporary = [...pending.keys()].filter(id => !records.has(id)).length;
-      for (const [id, record] of pending) records.set(id, record);
-      return { records: [...records.values()], stored: true, temporary };
+      const records=new Map(stored.map(r=>[r.id,r]));
+      for(const [id,row] of pending)if(!records.has(id))records.set(id,row);
+      return {records:[...records.values()],stored:true,temporary:records.size-stored.length};
     }
   };
 }
