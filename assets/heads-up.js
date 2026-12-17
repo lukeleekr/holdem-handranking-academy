@@ -1,7 +1,8 @@
-import { actionCue } from './table-sound.js?v=20261217a';
-import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261217a';
-import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261217a';
-import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261217a';
+import {setupRaise,layHand,transfer,pile} from './club.js?v=20261217b';
+import { actionCue } from './table-sound.js?v=20261217b';
+import { newSession, validSession, HeadsUp, STARTING_STACK, cardLabel } from './poker.js?v=20261217b';
+import { createHistory, dailySummary, handRecord, historyText, logEntry, resultText } from './hand-history.js?v=20261217b';
+import { coloredCards, suitIcon, suitName } from './card-suits.js?v=20261217b';
 const SAVE_KEY = 'holdem-practice-active-hand-v1';
 const PRESETS = ['half-pot', 'full-pot', 'max'];
 const ACTIONS = { check: '체크', fold: '폴드', call: '콜', bet: '베팅', raise: '레이즈' };
@@ -43,6 +44,7 @@ export function cardTile(card) {
 export function mountHeadsUp(root, sound, delayFor, showBlinds, history = createHistory()) {
   const els = Object.fromEntries(Array.from(root.querySelectorAll('[data-game]'),
     el => [el.dataset.game, el]));
+  const resetRaise=setupRaise(els);
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const wait = event => new Promise(resolve => setTimeout(resolve, delayFor(event)));
   let saved = null;
@@ -132,10 +134,11 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
     shownPot = 0;
     lastBotAction = null;
     street = '프리플롭';
-    els.street.textContent = `${game.number}번째 핸드 · ${street}`;
-    els['player-position'].textContent = game.button === 0 ? 'BTN · SB' : 'BB';
-    els['bot-position'].textContent = game.button === 1 ? 'BTN · SB' : 'BB';
+    els.street.textContent = `#${game.number} · ${street}`;
+    els['player-position'].textContent = game.button === 0 ? 'BTN/SB' : 'BB';
+    els['bot-position'].textContent = game.button === 1 ? 'BTN/SB' : 'BB';
     els['player-cards'].replaceChildren(...game.hole[0].map(cardTile));
+    layHand(els['player-cards'],els.table,session+'/'+game.number,false);
     els['bot-cards'].replaceChildren(cardTile(undefined), cardTile(undefined));
     els.board.replaceChildren(...Array.from({ length: 5 }, () => cardTile(null)));
     els['bot-action'].hidden = true;
@@ -172,24 +175,19 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       }
       if (animate && canPlay()) sound.play(actionCue(entry));
       const item = document.createElement('li');
-      item.innerHTML = coloredCards(logEntry(entry));
+      item.innerHTML = coloredCards(logEntry(entry,els['bot-position'].textContent));
       els.log.append(item);
       showBalances(entry.stacks, entry.pot);
       const delta = entry.pot - shownPot;
       shownPot = entry.pot;
-      if (animate && delta > 0 && entry.type !== 'blind' && !motion.matches) {
-        const chip = document.createElement('span');
-        chip.className = 'heads-up-chip';
-        chip.dataset.from = entry.seat === 1 ? 'bot' : 'player';
-        chip.textContent = `+${delta}`;
-        els['chip-motion'].replaceChildren(chip);
-        chip.addEventListener('animationend', () => chip.remove(), { once: true });
-      }
-
+      pile(els.table,entry.pot,animate && canPlay()?delta:0);
+      if(animate && canPlay() && (entry.type==='fold'||delta>0))
+        transfer(els.table,entry.seat,entry.type,delta);
+      if(entry.type==='fold' && entry.seat===0)els['player-cards'].classList.add('mucked');
       if (entry.type === 'street') {
         street = entry.street;
         els.table.dataset.turn = 'dealing';
-        els.street.textContent = `${game.number}번째 핸드 · ${street}`;
+        els.street.textContent = `#${game.number} · ${street}`;
         for (const [index, card] of entry.cards.entries()) {
           const tile = cardTile(card);
           if (animate && !motion.matches) {
@@ -204,7 +202,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
         showBotAction(entry);
         if (animate && (presented < game.log.length || game.result)) {
           els.table.dataset.turn = 'bot-action';
-          els.status.textContent = logEntry(entry);
+          els.status.textContent = logEntry(entry,els['bot-position'].textContent);
           await wait(entry.allIn ? 'allIn' : 'end');
         }
       }
@@ -225,7 +223,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
         return;
       }
       els.table.dataset.turn = 'bot';
-      els.status.textContent = '봇이 선택 중…';
+      els.status.textContent = els['bot-position'].textContent+' 차례';
       await wait('action');
       if (!canPlay()) {
         busy = false;
@@ -239,7 +237,9 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
 
     if (game.result) {
       els.table.dataset.turn = 'done';
+      layHand(els['player-cards'],els.table,session+'/'+game.number,false,true);
       showBalances(game.stacks, game.result.amount);
+      pile(els.table,0);
       if (game.result.scores.length) {
         els['bot-cards'].replaceChildren(...game.hole[1].map(card => {
           const tile = cardTile(card);
@@ -247,9 +247,10 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
           return tile;
         }));
       }
-      els.status.textContent = resultText(game.result);
+      els.status.textContent = resultText(game.result,els['bot-position'].textContent);
       if (animate && canPlay()) {
         const { winner } = game.result;
+        for(const seat of winner===null?[0,1]:[winner])transfer(els.table,seat,'award',game.result.amount/(winner===null?2:1));
         sound.play(winner === null ? 'split' : winner === 0 ? 'win' : 'loss');
       }
       els.next.textContent = game.stacks.includes(0) ? `새 게임 · 각 ${STARTING_STACK}칩` : '다음 핸드';
@@ -262,12 +263,13 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       if (currentBotAction) {
         const announcement = document.createElement('span');
         announcement.className = 'sr-only';
-        announcement.textContent = ` · ${logEntry(currentBotAction)}`;
+        announcement.textContent = ` · ${logEntry(currentBotAction,els['bot-position'].textContent)}`;
         els.status.append(announcement);
       }
       els.fold.hidden = options.toCall === 0;
       els.match.textContent = options.toCall ? `콜 ${options.toCall}칩` : '체크';
       els.raise.hidden = options.min === null;
+      resetRaise(options.price);
       if (options.min !== null) showRaiseControls(options);
       els.actions.hidden = false;
     }

@@ -12,7 +12,7 @@ export function readFoley(bytes) {
 }
 let bank, loading;
 if (typeof window !== 'undefined' && typeof fetch === 'function') {
-  loading = fetch(new URL('./table-foley.wav?v=20261217a', import.meta.url))
+  loading = fetch(new URL('./table-foley.wav?v=20261217b', import.meta.url))
     .then(response => response.arrayBuffer())
     .then(bytes => { bank = readFoley(bytes); })
     .catch(() => { bank = null; })
@@ -152,7 +152,7 @@ export function createTableSound(button, test, status) {
     const ready = context?.state === 'running';
     const message = !Audio || !enabled ? '' : failure ||
       (bank === null ? '카드와 칩 소리를 불러오지 못해 기본 효과음을 사용해요.' :
-       !ready ? '소리 테스트를 누르거나 게임을 시작하면 효과음이 재생돼요.' :
+       !ready ? '소리 테스트나 첫 플레이 때 효과음이 켜져요.' :
         testing ? '칩 → 플롭 세 장 → 카드 한 장 순서로 들려요.' : '');
     status.hidden = !message;
     status.textContent = message;
