@@ -110,7 +110,9 @@ body[data-view=play] main {padding-bottom:calc(20px + env(safe-area-inset-bottom
 .rack i:nth-child(even){transform:translateX(.22cqw)}
 .rack i.land {animation:stack-land .13s ease-out .32s backwards}
 @keyframes stack-land {from{opacity:0;translate:0 -4px}to{opacity:1;translate:0}}
-#view-play .pocket {touch-action:none;--lift:0}
+#view-play .pocket {--lift:0}
+.pocket .peel-zone {display:none}
+.pocket.covered .peel-zone {display:block;position:absolute;inset:62% 0 0;touch-action:pinch-zoom;z-index:4}
 #view-play .pocket.covered::before {content:'↑  밀어서 보기';position:absolute;bottom:6%;z-index:3;left:50%;transform:translateX(-50%);color:#fff8df;white-space:nowrap;font-weight:700;font-size:3.2cqw;border-radius:20px;background:#19090ad9;padding:3px 10px;pointer-events:none}
 #view-play .pocket.peeling::before {display:none}
 #view-play .pocket.peeling::after {transform:translate(-2cqw,calc(-11cqw * var(--lift))) rotate(-9deg)}
@@ -129,3 +131,50 @@ body[data-view=play] main {padding-bottom:calc(20px + env(safe-area-inset-bottom
 #view-play .pocket.peeling .heads-up-pip svg {filter:none}
 #view-play .pocket.peeling .heads-up-card::after {content:'';position:absolute;inset:0;background:linear-gradient(transparent 78%,#32140559);z-index:2}
 @media(prefers-reduced-motion:reduce){.rack i.land {animation:none}}
+
+#blindNext:not(:empty) {display:block;text-align:center;font-size:12px;color:#ffdb98}
+@media (max-height:740px) and (orientation:portrait) {
+  #view-play {max-width:min(100%,calc((100svh - 163px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .76))}
+  #view-play .heads-up-table {height:clamp(390px,calc(100svh - 163px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),150cqw)}
+  #cashBottom .cash-player,.heads-up-seat-player .heads-up-seat-info {padding:4px 8px}
+  #view-play .heads-up-controls {padding:4px 8px}
+  #view-play .pocket {--tile-width:26cqw}
+}
+@media (orientation:landscape) and (max-height:650px) {
+  #view-play {max-width:min(920px,calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)))}
+  #view-play :is(#cashRoom,#legacyRoom):not([hidden]) {
+    display:grid;grid-template-columns:min(52%,max(236px,71svh)) minmax(0,1fr);
+    align-items:start;grid-auto-flow:row
+  }
+  #view-play :is(#cashRoom,#legacyRoom)>* {grid-column:1/-1;min-width:0}
+  #view-play :is(#cashRoom,#legacyRoom)>.heads-up-table {
+    grid-column:1;grid-row:1;container-type:inline-size;
+    height:max(262px,calc(100svh - 82px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))
+  }
+  #view-play :is(#cashControls,#legacyRoom>.heads-up-controls) {grid-column:2;grid-row:1;align-self:center}
+  #view-play .heads-up-seat-bot {top:3%}
+  #cashSeats .cash-seat {top:20%;font-size:10px;line-height:1.05}
+  #view-play [data-count] #cashSeats .cash-seat:is(:first-child,:last-child,[data-seat="2"],[data-seat="4"]) {top:27%;font-size:10px}
+  #cashSeats .cash-seat strong {font-size:13px}
+  #cashBottom .cash-player,.heads-up-seat-player .heads-up-seat-info {bottom:1%;padding:2px 8px}
+  #view-play .pocket {--tile-width:21cqw;bottom:11%}
+  #view-play .pocket b {font-size:10cqw}
+  #view-play .pocket.peeling .heads-up-card>b {font-size:8cqw}
+  #view-play .pocket.peeling .heads-up-pip {font-size:6cqw}
+  #view-play .heads-up-pot {top:40%;padding:1px 5px}
+  #view-play .heads-up-action-row button {font-size:14px}
+}
+@media (max-height:740px) and (orientation:portrait) {
+  #view-play :is([data-count="5"],[data-count="6"]) #cashSeats .cash-seat:is(:first-child,:last-child) {top:48%}
+  #view-play .heads-up-status {font-size:13px}
+  .club-bar {height:46px}
+  #view-play .sound-status {line-height:16px;padding:2px 6px}
+}
+@media (orientation:landscape) and (max-height:375px) {
+  .club-bar {height:44px}
+  #view-play .sound-status {line-height:16px;padding:2px 6px}
+  #view-play :is(#cashRoom,#legacyRoom)>.heads-up-table {height:max(250px,calc(100svh - 65px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+  #view-play .heads-up-seat-bot .heads-up-seat-info {padding:1px 4px;font-size:12px}
+  #view-play .heads-up-pot {font-size:10px}
+  #view-play :is(#cashBoard,[data-game=board]) {--tile-width:16cqw}
+}

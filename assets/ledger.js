@@ -2,12 +2,13 @@ import {Cash,sizes} from './cash.js?v=20261217b';
 import {HeadsUp,validSession} from './poker.js?v=20261217b';
 import {handRecord} from './hand-history.js?v=20261217b';
 
-const signed=n=>(n>0?'+':'')+n.toLocaleString('ko-KR');
-const roomName=room=>room==='legacy'?'기존 1대1':room.replace('-','인 · ')+'BB';
+export const signed=n=>n===0?'0':(n>0?'+':'')+n.toLocaleString('ko-KR');
+const roomName=room=>room==='legacy'?'기존 1대1':room==='unknown'?'테이블 미상':room.replace('-','인 · ')+'BB';
 function netOf(row){
   if(Number.isSafeInteger(row.stats?.net))return row.stats.net;
-  const m=row.text?.match(/내 손익 ([+-]?\d+)칩\s*$/);
-  return m && Number.isSafeInteger(+m[1])?+m[1]:null;
+  const m=row.text?.match(/내 손익 ([+-]?(?:\d+|\d{1,3}(?:,\d{3})+))칩[ \t]*$/m);
+  const value=m?Number(m[1].replaceAll(',','')):NaN;
+  return Number.isSafeInteger(value)?value:null;
 }
 
 export function summarize(records,from='',to='',room=''){
@@ -26,6 +27,8 @@ export function mountLedger(el,cash,classic,record,prefix){
   const box=el('ledger'),from=el('ledgerFrom'),to=el('ledgerTo'),room=el('ledgerRoom');
   const status=el('ledgerStatus'),download=el('ledgerExport'),days=el('ledgerDays');
   let records=[],selected=[],revision=0,recovered=0,limited=false,scanFailed=false;
+  const backups=el('ledgerBackups');
+  const backupKeys=()=>Object.keys(localStorage).filter(k=>k.startsWith('holdem-recovery:'));
   function render(){
     const invalid=from.value && to.value && from.value>to.value;
     const result=summarize(records,from.value,to.value,room.value);
@@ -65,8 +68,8 @@ export function mountLedger(el,cash,classic,record,prefix){
     const version=++revision;
     const [c,h]=await Promise.all([cash.read(),classic.read()]);
     if(version!==revision)return;
-    records=[...c.records,...h.records.map(r=>({...r,room:'legacy'}))]
-      .sort((a,b)=>(b.finished??b.finishedAt)-(a.finished??a.finishedAt));
+    records=[...c.records.map(r=>typeof r.room==='string' && r.room?r:{...r,room:'unknown'}),...h.records.map(r=>({...r,room:'legacy'}))]
+      .sort((a,b)=>b.day.localeCompare(a.day)||(b.finished??b.finishedAt??0)-(a.finished??a.finishedAt??0));
     const rooms=[...new Set(records.map(r=>r.room))].sort();
     const prior=room.value;
     room.replaceChildren(new Option('모든 테이블',''),...rooms.map(k=>new Option(roomName(k),k)));
@@ -74,6 +77,14 @@ export function mountLedger(el,cash,classic,record,prefix){
     limited=!c.stored||!h.stored||scanFailed;
     el('ledgerCount').textContent=limited?'일부 미확인':records.length+'핸드';
     const notices=[];
+    backups.hidden=true;
+    try{
+      const count=backupKeys().length;
+      if(count){
+        notices.push('읽지 못한 이전 저장본 '+count+'개를 별도 보관 중입니다. 사본은 합산하지 않습니다.');
+        backups.hidden=false;
+      }
+    }catch{notices.push('이전 저장본 보관 여부를 확인하지 못했어요.');}
     if(records.length)notices.push(records.at(-1).day+' ~ '+records[0].day+' · 2~6인 '+c.records.length+'핸드 · 기존 1대1 '+h.records.length+'핸드');
     else if(!limited)notices.push('이 앱의 저장 공간에서 정산이 끝난 기록을 찾지 못했어요.');
     if(recovered)notices.push('누락된 '+recovered+'핸드를 복구했어요.');
@@ -90,8 +101,6 @@ export function mountLedger(el,cash,classic,record,prefix){
     // Read before the active table starts or resumes. Only settled snapshots
     // with a real finish time can supply a missing hand.
     const jobs=[cash.retry(),classic.retry()];
-    try {if(Object.keys(localStorage).some(k=>k.startsWith('holdem-recovery:')))scanFailed=true;}
-    catch{scanFailed=true;}
     for(let n=2;n<=6;n++)for(const bb of sizes){
       try{
         const raw=JSON.parse(localStorage.getItem(prefix+n+'-'+bb));
@@ -121,14 +130,23 @@ export function mountLedger(el,cash,classic,record,prefix){
   for(const input of [from,to,room])input.onchange=render;
   el('ledgerAll').onclick=()=>{from.value=to.value='';render();};
   el('ledgerScan').onclick=scan;
-  download.onclick=()=>{
-    if(!selected.length)return;
+  function saveFile(name,content,type){
     const link=document.createElement('a');
-    const text=selected.map(r=>r.text).join('\n\n');
-    link.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));
-    link.download='holdem-'+selected.at(-1).day+'_'+selected[0].day+'.txt';
+    link.href=URL.createObjectURL(new Blob([content],{type}));
+    link.download=name;
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  };
+  download.onclick=()=>{
+    if(selected.length)saveFile('holdem-'+selected.at(-1).day+'_'+selected[0].day+'.txt',
+      '\uFEFF'+selected.map(r=>r.text).join('\n\n'),'text/plain;charset=utf-8');
+  };
+  backups.onclick=()=>{
+    try{
+      const entries=backupKeys().map(k=>[k,localStorage.getItem(k)]);
+      if(!entries.length || entries.some(([,raw])=>raw===null))return refresh();
+      saveFile('holdem-recovery.json',JSON.stringify(Object.fromEntries(entries)),'application/json');
+    }catch{status.textContent='저장본 사본을 내려받지 못했어요. 원본은 그대로 보관 중입니다.';}
   };
   box.ontoggle=()=>{if(box.open)refresh();};
   window.addEventListener('holdem-finished',refresh);

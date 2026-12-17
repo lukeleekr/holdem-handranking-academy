@@ -86,7 +86,7 @@ export function mountTables(root,sound){
     el('blindInfo').textContent='블라인드 '+bb/2+'/'+bb+'칩';
     levels.checked=!!game.nextLevel;
     el('blindNext').textContent=game.nextLevel
-      ? '#'+game.nextLevel+'부터 '+bb+'/'+bb*2+'칩' : '현재 금액 고정';
+      ? '#'+game.nextLevel+'부터 '+bb+'/'+bb*2+'칩' : '';
     levels.onchange=()=>{
       setLevels(game,levels.checked);
       persist();
@@ -181,11 +181,11 @@ export function mountTables(root,sound){
     felt.dataset.count=g.n;
     el('cashSeats').replaceChildren(...g.ids.slice(1).map(seat));
     const bottom=el('cashBottom'),key=g.session+'/'+g.number;
-    if(felt.dataset.hand!==key){
+    if(felt.dataset.hand!==key || g.result){
       const pair=document.createElement('div');
       pair.className='heads-up-cards';
       pair.append(...g.hole[0].map(cardTile));
-      layHand(pair,felt,key,g.folded[0]);
+      layHand(pair,felt,key,g.folded[0],!!g.result);
       bottom.replaceChildren(seat(0),pair);
     }else{
       bottom.firstElementChild.replaceWith(seat(0));

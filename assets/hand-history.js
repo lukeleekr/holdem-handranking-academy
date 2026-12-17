@@ -38,6 +38,7 @@ export function resultText(result, opponent='상대') {
 export function handRecord(game, session, finishedAt = Date.now()) {
   const stamp = SEOUL_CLOCK.format(finishedAt);
   const id = `${session}/${game.number}`;
+  const opponent=position(game.button,1);
   const showStack = stacks => NAMES.map((name, seat) =>
     `${name} ${stacks[seat]}칩 (${position(game.button, seat)})`).join(' · ');
   const lines = [
@@ -58,11 +59,11 @@ export function handRecord(game, session, finishedAt = Date.now()) {
     if (change > 0) paid[entry.seat] += change;
     if (entry.type === 'refund') returned[entry.seat] += entry.amount;
     if (entry.type === 'street') {
-      lines.push('', `[${logEntry(entry)}] 시작 팟 ${entry.pot}칩`);
+      lines.push('', `[${logEntry(entry,opponent)}] 시작 팟 ${entry.pot}칩`);
     } else {
       const price = entry.toCall ? ` · 콜 비용 ${entry.toCall}칩` : '';
       const increase = entry.type === 'raise' ? ` · ${change}칩 추가` : '';
-      lines.push(`${logEntry(entry)}${price}${increase} | 팟 ${pot} → ${entry.pot}칩`);
+      lines.push(`${logEntry(entry,opponent)}${price}${increase} | 팟 ${pot} → ${entry.pot}칩`);
     }
     pot = entry.pot;
   }
@@ -83,7 +84,7 @@ export function handRecord(game, session, finishedAt = Date.now()) {
     '',
     `최종 팟 기여분 ${contributions}`,
     game.result.scores.length ? `쇼다운 상대 카드 ${cardsText(game.hole[1])}` : '상대 카드 미공개',
-    `결과 ${resultText(game.result)}`,
+    `결과 ${resultText(game.result,opponent)}`,
     `종료 스택 ${showStack(game.stacks)} · 내 손익 ${chipChange(net)}`
   );
   return { id, day: stamp.slice(0, 10), finishedAt, text: lines.join('\n'), stats: { net, match, allIn } };

@@ -134,9 +134,9 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
     shownPot = 0;
     lastBotAction = null;
     street = '프리플롭';
-    els.street.textContent = `${game.number}번째 핸드 · ${street}`;
-    els['player-position'].textContent = game.button === 0 ? 'BTN · SB' : 'BB';
-    els['bot-position'].textContent = game.button === 1 ? 'BTN · SB' : 'BB';
+    els.street.textContent = `#${game.number} · ${street}`;
+    els['player-position'].textContent = game.button === 0 ? 'BTN/SB' : 'BB';
+    els['bot-position'].textContent = game.button === 1 ? 'BTN/SB' : 'BB';
     els['player-cards'].replaceChildren(...game.hole[0].map(cardTile));
     layHand(els['player-cards'],els.table,session+'/'+game.number,false);
     els['bot-cards'].replaceChildren(cardTile(undefined), cardTile(undefined));
@@ -187,7 +187,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
       if (entry.type === 'street') {
         street = entry.street;
         els.table.dataset.turn = 'dealing';
-        els.street.textContent = `${game.number}번째 핸드 · ${street}`;
+        els.street.textContent = `#${game.number} · ${street}`;
         for (const [index, card] of entry.cards.entries()) {
           const tile = cardTile(card);
           if (animate && !motion.matches) {
@@ -237,6 +237,7 @@ export function mountHeadsUp(root, sound, delayFor, showBlinds, history = create
 
     if (game.result) {
       els.table.dataset.turn = 'done';
+      layHand(els['player-cards'],els.table,session+'/'+game.number,false,true);
       showBalances(game.stacks, game.result.amount);
       pile(els.table,0);
       if (game.result.scores.length) {

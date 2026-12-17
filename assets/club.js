@@ -26,23 +26,30 @@ export function setupRaise(ui){
 }
 
 const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
-export function layHand(pair,felt,key,folded){
+export function layHand(pair,felt,key,folded,finished=false){
+
   if(felt.dataset.hand!==key){
     felt.dataset.hand=key;
     felt.dataset.cover='yes';
     felt.querySelectorAll('.flying').forEach(el=>el.remove());
   }
+  if(finished)felt.dataset.cover='no';
   pair.classList.add('pocket');
   pair.classList.toggle('mucked',folded);
   pair.setAttribute('role','button');
   pair.tabIndex=0;
-  const labels=Array.from(pair.children,c=>c.getAttribute('aria-label')).join(', ');
+  pair.querySelector('.peel-zone')?.remove();
+  const cards=Array.from(pair.children);
+  const labels=cards.map(c=>c.getAttribute('aria-label')).join(', ');
+  const grip=document.createElement('span');
+  grip.className='peel-zone';
+  grip.setAttribute('aria-hidden','true');
+  pair.append(grip);
   function update(){
     const covered=felt.dataset.cover==='yes';
     pair.classList.toggle('covered',covered);
     pair.setAttribute('aria-label',covered?'내 카드 펼치기':labels+' · 내 카드 덮기');
-    pair.setAttribute('aria-pressed',String(!covered));
-    for(const card of pair.children)card.setAttribute('aria-hidden',String(covered));
+    for(const card of cards)card.setAttribute('aria-hidden',String(covered));
   }
   let pointer=null,startY,travel,moved=false;
   function peel(amount){
@@ -52,6 +59,7 @@ export function layHand(pair,felt,key,folded){
   pair.onpointerdown=e=>{
     if(!e.isPrimary || e.button!==0)return;
     moved=false;
+    if(e.target!==grip)return;
     pointer=e.pointerId;
     startY=e.clientY;
     travel=Math.max(60,pair.offsetHeight*.72);
@@ -74,7 +82,12 @@ export function layHand(pair,felt,key,folded){
     felt.dataset.cover=felt.dataset.cover==='yes'?'no':'yes';
     update();
   };
-  pair.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pair.click();}};
+  pair.onkeydown=e=>{
+    if(e.key==='Enter'||e.key===' ')e.preventDefault();
+    if(e.key==='Enter' && !e.repeat)pair.click();
+  };
+  pair.onkeyup=e=>{if(e.key===' ')pair.click();};
+  peel(0);
   update();
 }
 
@@ -115,7 +128,7 @@ export function pile(table,amount,deposit=0){
 export function transfer(table,seat,type,amount=0){
   if(!motion() || !table.offsetWidth || !table.animate)return;
   const target=table.querySelector('[data-seat="'+seat+'"]')||
-    table.querySelector(seat?'.heads-up-seat-bot':'.heads-up-seat-player');
+    table.querySelector(seat?'.heads-up-seat-bot .heads-up-seat-info':'.heads-up-seat-player .heads-up-seat-info');
   if(!target)return;
   const rect=table.getBoundingClientRect();
   const center=node=>{
